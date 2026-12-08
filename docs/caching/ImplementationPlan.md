@@ -221,7 +221,7 @@ Establish a reproducible Redis Cluster environment that supports distributed cac
 - Use explicitly selected Redis image versions.
 - Keep cluster configuration reproducible.
 - Ensure Redis Cluster announced endpoints are reachable by clients.
-- Consider both host-based .NET development and container-based application execution.
+- Use a container-based .NET client on the shared Redis Compose network for the selected Issue #30 development topology. Host-based Redis access is not required for this topology.
 - Evaluate the available network environment and implementation options before selecting advertised addresses or a Docker networking topology. Do not assume that an endpoint reachable inside Compose is reachable from a host-based client.
 - Account for both Redis client ports and cluster bus ports in node-to-node and client connectivity checks.
 - Persist node configuration where required.
@@ -262,7 +262,7 @@ redis-cli CLUSTER NODES
 redis-cli CLUSTER SLOTS
 ```
 
-Verify connectivity using actual application-compatible network endpoints from both host-based .NET development and container-based application execution. Inspect the advertised addresses returned by cluster topology commands, and verify the required Redis client and cluster bus ports are reachable for their intended peers.
+Verify connectivity from a container-based .NET client attached to the Redis Compose network, including when the application and Redis use separate Compose projects. Inspect the advertised addresses returned by cluster topology commands, and verify the required Redis client and cluster bus ports are reachable for their intended peers.
 
 Test a clean cluster initialization, repeated Docker Compose startup, and a container restart. Confirm that cluster node configuration and node identities persist, the cluster remains healthy, and initialization does not recreate existing nodes. Exercise a partially initialized cluster and record the safe recovery behavior without deleting persistent data.
 

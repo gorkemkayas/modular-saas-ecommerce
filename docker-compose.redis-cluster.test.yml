@@ -1,0 +1,29 @@
+name: ecommerce-redis-cluster-test
+
+services:
+  redis-7000:
+    volumes: !override
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    tmpfs: [/data]
+  redis-7001:
+    volumes: !override
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    tmpfs: [/data]
+  redis-7002:
+    volumes: !override
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    tmpfs: [/data]
+  redis-7003:
+    volumes: !override
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    tmpfs: [/data]
+  redis-7004:
+    volumes: !override
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    tmpfs: [/data]
+  redis-7005:
+    volumes: !override
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    tmpfs: [/data]
+
+volumes: !reset {}

@@ -5,15 +5,15 @@
 | Property | Value |
 | --- | --- |
 | Initiative | Distributed Caching Infrastructure |
-| Overall Status | Not Started |
+| Overall Status | In Progress |
 | Current Phase | Phase 01 — Redis Cluster Infrastructure |
 | Current Issue | #30 |
-| Current Task | None |
+| Current Task | Issue #30 reviewed and committed locally; developer issue approval remains pending |
 | Last Updated | 2026-12-08 |
 
 The distributed caching architecture and implementation plan have been prepared, reconciled with the thirteen-issue roadmap, and reviewed against the current repository.
 
-No caching implementation has been verified within this progress document.
+Issue #30 Redis Cluster development infrastructure has been implemented and verified for container-based clients. Application caching remains unimplemented.
 
 ---
 
@@ -43,7 +43,7 @@ Keep this document concise and relevant to the current implementation state.
 
 | Phase | Issue | Description | Technical Status |
 | --- | --- | --- | --- |
-| 01 | [#30](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/30) | Redis Cluster Infrastructure | Not Started |
+| 01 | [#30](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/30) | Redis Cluster Infrastructure | Verified |
 | 02 | [#31](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/31) | Shared Caching Infrastructure | Not Started |
 | 03 | [#32](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32) | Multi-Level Caching | Not Started |
 | 04 | [#33](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33) | Cluster Failover and Resharding | Not Started |
@@ -83,19 +83,19 @@ Phase 01 — Redis Cluster Infrastructure
 
 ### Active Task
 
-None. Implementation has not been started.
+Infrastructure review and technical verification are complete. The changes have been committed locally; developer issue approval remains separate from issue closure.
 
 ### Completed Tasks
 
-No verified implementation tasks recorded.
+P01-T01 through P01-T08 were implemented and verified for the selected container-based development topology.
 
 ### Pending Tasks
 
-Refer to Phase 01 of [ImplementationPlan.md](ImplementationPlan.md) and GitHub Issue #30.
+Developer approval and GitHub workflow for Issue #30 remain pending. Application Redis registration remains in Issue #31.
 
 ### Changed Files
 
-No caching implementation changes recorded.
+`docker-compose.redis-cluster.yml`, `docker-compose.redis-cluster.test.yml`, `docker-compose.redis-app-network.yml`, `infra/docker/redis/redis.conf`, `scripts/redis-cluster-init.sh`, `scripts/RedisClusterSmoke/`, `docs/caching/RedisCluster.md`, `docs/caching/ImplementationPlan.md`, `docs/caching/Progress.md`, and `README.md`.
 
 ---
 
@@ -107,7 +107,8 @@ Decisions affecting the target architecture must also be reflected in Architectu
 
 | ID | Date | Decision | Rationale |
 | --- | --- | --- | --- |
-| — | — | No additional implementation decisions recorded | — |
+| P01-D01 | 2026-12-08 | Use one Redis Compose project with service-name announcements and a shared external network for the separately composed .NET application. | The developer confirmed that both application and Redis run in containers; this avoids host-specific endpoint translation. |
+| P01-D02 | 2026-12-08 | Use a one-shot init service and preserve node volumes across restarts. | Fresh clusters are created automatically; healthy clusters are skipped; incomplete empty clusters are reconciled without resetting state. |
 
 Existing architectural direction is defined in [Architecture.md](Architecture.md).
 
@@ -126,7 +127,7 @@ Proposed decisions must not be recorded as approved decisions before approval.
 | OPEN-006 | #39 | Select direct consumer processing or durable Inbox processing and reconcile acknowledgement requirements. | Open |
 | OPEN-007 | #41 | Verify available HybridCache instrumentation for distinguishable L1 and L2 metrics. | Open |
 | OPEN-008 | #33 | Verify evidence for the previously checked failover and application recovery measurement task. | Open |
-| OPEN-009 | #30 | Evaluate advertised endpoint reachability for host-based and container-based clients, including client and cluster bus ports; select topology during implementation preparation. | Open |
+| OPEN-009 | #30 | Container-based client topology selected and verified on the shared Redis Compose network; host-based access is outside the selected development topology. | Resolved |
 | OPEN-010 | #32–#35 | Restrict initial caching to one instance or document an acceptable stale-data policy until cross-instance invalidation and recovery are verified. | Open |
 | OPEN-011 | #35 | Select and verify a version-based strategy that addresses stale factory completion and delayed invalidation, if needed. | Open |
 | OPEN-012 | #37 | Decide separately whether the required experimental Redlock implementation is suitable for production use. | Open |
@@ -141,13 +142,18 @@ Additional problems discovered during implementation should be recorded here.
 
 ## 7. Verification History
 
-No caching-related verification results have been recorded.
+Issue #30 verification was performed against the local Docker development environment and an isolated tmpfs test project.
 
 Record actual build, test, infrastructure inspection and benchmark results here.
 
 | Date | Issue | Verification | Result | Notes |
 | --- | --- | --- | --- | --- |
-| — | — | — | Not Executed | — |
+| 2026-12-08 | #30 | `docker compose config --quiet`; `dotnet build scripts/RedisClusterSmoke/RedisClusterSmoke.csproj --no-restore`; `sh -n` in Redis image | Passed | Compose files, .NET smoke project, and init script syntax validated. Host build reported NU1900 because NuGet vulnerability data was unavailable. |
+| 2026-12-08 | #30 | `CLUSTER INFO`, `CLUSTER SLOTS`, and container-based .NET smoke | Passed | Six connected nodes, three primaries, three replicas, 16,384 slots; advertised service names and redirected `GET foo` verified. |
+| 2026-12-08 | #30 | Same-tag and different-tag `MGET` | Passed | Same-slot request returned two missing values; different tags returned `CROSSSLOT`. |
+| 2026-12-08 | #30 | Isolated tmpfs clean startup, repeated `up`, and partial empty startup | Passed | Init exited 0; repeated startup skipped creation and preserved node ID; partial nodes joined and gained one replica per primary. |
+| 2026-12-08 | #30 | Persistent development node restart | Passed | Redis 7000 kept its node ID and a short-lived test value; cluster returned to `ok`. Test key removed. |
+| 2026-12-08 | #30 | Pre-commit review: `docker compose config --quiet`, `dotnet build --no-restore`, `git diff --check`, live `CLUSTER INFO`, and container-based .NET smoke | Passed | Six Redis containers healthy; 16,384 slots assigned; all six endpoints connected. Build emitted NU1900 because NuGet vulnerability data was unavailable. Actual ecommerce API connection remains Issue #31. |
 
 ### Verification Rules
 
@@ -215,9 +221,34 @@ Record actual build, test, infrastructure inspection and benchmark results here.
 
 ---
 
+### Session 003 — Redis Cluster container topology and initialization
+
+**Date:** 2026-12-08
+
+**Issue:** #30
+
+**Completed:**
+
+- Reused the developer-created six-node Redis Compose configuration and persistent volumes.
+- Configured each Redis node to announce its Docker service name and current bridge IP; Redis ports are not published to the host.
+- Added a one-shot, bounded init service for fresh clusters, healthy repeat startup, and safe recovery of incomplete empty clusters.
+- Added an external-network Compose override for the separately composed API and an isolated tmpfs Compose test overlay.
+- Verified StackExchange.Redis discovery from a container using only `redis-7000:7000` as the seed.
+- Verified same-slot `MGET`, expected `CROSSSLOT`, clean initialization, repeat startup, partial empty initialization, and persistent node restart.
+
+**Changed Files:** See the Phase 01 changed-files list above and [RedisCluster.md](RedisCluster.md).
+
+**Architectural Decisions:** P01-D01 and P01-D02. The selected environment is container-based; Redis and the API remain separate Compose projects joined by an external network.
+
+**Verification Limitations:** The actual API does not register a Redis client yet; that belongs to Issue #31. The application Compose override was syntax-checked with placeholder environment configuration, not deployed. The init service stops safely for an incomplete cluster containing keys or unexpected slot ownership. Production availability and failover behavior were not tested.
+
+**Next Action:** Developer review of Issue #30 infrastructure and documentation. Do not change GitHub issue or project status automatically.
+
+---
+
 ## 9. Next Action
 
-Prepare the Issue #30 implementation. Evaluate the available host and container networking options, advertised endpoints, client and cluster bus ports, and persistent node state before selecting a topology.
+Issue #30 infrastructure was reviewed and committed locally. Developer issue approval and GitHub workflow remain pending; application Redis registration and cache integration remain Issue #31 work.
 
 ### Next Phase
 
@@ -229,7 +260,7 @@ Phase 01 — Redis Cluster Infrastructure
 
 ### Next Task
 
-P01-T01 — Configure six Redis nodes with three primaries and three replicas.
+Developer approval and GitHub workflow for Issue #30. Start Issue #31 only when separately assigned.
 
 ### Before Starting
 
@@ -238,9 +269,9 @@ P01-T01 — Configure six Redis nodes with three primaries and three replicas.
 - Read Phase 01 of ImplementationPlan.md.
 - Read GitHub Issue #30.
 - Inspect existing Docker Compose files and infrastructure configuration.
-- Evaluate host-based and container-based client reachability and the safe startup/restart verification approach.
-- Identify any implementation prerequisites.
-- Present the proposed implementation approach.
+- Confirm the selected container-based topology and local verification evidence.
+- Review the network override for the separate API Compose project.
+- Review documented limitations and operational steps.
 
 Do not proceed beyond the explicitly assigned scope.
 

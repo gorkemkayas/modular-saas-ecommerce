@@ -1,0 +1,75 @@
+# Redis Cluster development setup
+
+This setup belongs to Issue #30. It runs six Redis 8.2.11 containers: three primaries and one replica per primary. Application caching and Redis dependency injection are planned for Issue #31.
+
+## Start the cluster
+
+From the repository root:
+
+```powershell
+docker compose -f docker-compose.redis-cluster.yml up -d
+docker compose -f docker-compose.redis-cluster.yml ps -a
+docker compose -f docker-compose.redis-cluster.yml logs redis-cluster-init
+```
+
+The one-shot `redis-cluster-init` service waits for all six nodes to pass their local health checks. It creates a cluster only when every node is fresh and empty. Repeated startup verifies an existing healthy cluster and skips creation. For an incomplete, empty cluster, it reconnects nodes and assigns replicas when the replica candidates own no slots. If an incomplete cluster contains keys or has an unexpected topology, initialization fails without resetting persistent state. Inspect the nodes before intervening.
+
+The development password defaults to the value in `docker-compose.redis-cluster.yml`. Set `REDIS_PASSWORD` in the environment before starting Compose to override it. Do not use the development default for a deployed environment.
+
+## Inspect the cluster
+
+```powershell
+docker compose -f docker-compose.redis-cluster.yml exec -T redis-7000 redis-cli -p 7000 CLUSTER INFO
+docker compose -f docker-compose.redis-cluster.yml exec -T redis-7000 redis-cli -p 7000 CLUSTER NODES
+docker compose -f docker-compose.redis-cluster.yml exec -T redis-7000 redis-cli -p 7000 CLUSTER SLOTS
+docker compose -f docker-compose.redis-cluster.yml exec -T redis-7000 redis-cli --cluster check redis-7000:7000
+```
+
+Expect `cluster_state:ok`, six known nodes, three primaries, one replica per primary, and all 16,384 slots assigned. Each node stores its cluster identity and AOF under its `/data` volume. Do not remove volumes during ordinary startup or troubleshooting.
+
+Redis announces `redis-7000` through `redis-7005` to clients. These names resolve on the Redis Compose network. Client ports and cluster bus ports remain inside that network; no Redis ports are published to the host.
+
+## Connect a .NET container from another Compose project
+
+Start the Redis Compose project first. It creates the network `ecommerce-redis-cluster-dev_redis-cluster`. Include `docker-compose.redis-app-network.yml` as an override for the application Compose project so `ecommerce-api` joins that external network while retaining its default network for PostgreSQL and RabbitMQ:
+
+```powershell
+docker compose --env-file .env.production -f docker-compose.production.yml -f docker-compose.redis-app-network.yml config --quiet
+```
+
+Run the application Compose command with both `-f` arguments when application Redis registration is introduced in Issue #31. The network override only provides connectivity; it does not register a Redis client in the API.
+
+To verify cluster-aware StackExchange.Redis connectivity today, run the standalone smoke project from an SDK container on the Redis network:
+
+```powershell
+docker run --rm --network ecommerce-redis-cluster-dev_redis-cluster -e REDIS_PASSWORD -v "${PWD}/scripts/RedisClusterSmoke:/source:ro" mcr.microsoft.com/dotnet/sdk:10.0 sh -c "mkdir -p /work && cp /source/Program.cs /source/RedisClusterSmoke.csproj /work/ && dotnet run --project /work/RedisClusterSmoke.csproj"
+```
+
+The smoke project starts from `redis-7000:7000`, reads a key owned by another primary, and reports discovered server connections. It uses database 0. The source is copied to the SDK container's temporary filesystem so Linux build artifacts do not overwrite Windows `obj` files. The SDK image may need an initial download and NuGet restore.
+
+## Hash slot check
+
+Keys with the same hash tag can be used in one multi-key command. These read-only commands demonstrate accepted same-slot access and rejected cross-slot access:
+
+```powershell
+docker compose -f docker-compose.redis-cluster.yml exec -T redis-7000 redis-cli -c -p 7000 MGET 'issue30:{same}:a' 'issue30:{same}:b'
+docker compose -f docker-compose.redis-cluster.yml exec -T redis-7000 redis-cli -c -p 7000 MGET 'issue30:{left}:a' 'issue30:{right}:b'
+```
+
+The first command returns two missing values if the keys do not exist. The second returns `CROSSSLOT`.
+
+## Isolated initialization check
+
+`docker-compose.redis-cluster.test.yml` creates a separate project whose six nodes use temporary `/data` filesystems. It is suitable for testing clean initialization without touching the persistent development volumes:
+
+```powershell
+docker compose -f docker-compose.redis-cluster.yml -f docker-compose.redis-cluster.test.yml up -d
+docker compose -f docker-compose.redis-cluster.yml -f docker-compose.redis-cluster.test.yml ps -a redis-cluster-init
+docker compose -f docker-compose.redis-cluster.yml -f docker-compose.redis-cluster.test.yml down
+```
+
+The temporary cluster loses its state when its containers are removed. The main development cluster keeps its named volumes.
+
+## Boundaries
+
+This is a local development topology. Running all six Redis containers on one Docker host does not provide host-level availability. Redis replication is asynchronous, and failover can lose recently acknowledged writes. Production deployment and application-level cache integration have separate issue scopes.
