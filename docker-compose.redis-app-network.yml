@@ -1,0 +1,10 @@
+services:
+  ecommerce-api:
+    networks:
+      - default
+      - redis-cluster
+
+networks:
+  redis-cluster:
+    external: true
+    name: ecommerce-redis-cluster-dev_redis-cluster

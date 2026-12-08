@@ -716,6 +716,7 @@ active service configuration.
 | [Shipment module design](docs/ShipmentModuleDesign.md) | Fulfillment model, packages, and tracking |
 | [Docker production guide](docs/DockerProductionGuide.md) | Container setup and reverse proxy |
 | [Production deployment runbook](docs/ProductionDeploymentRunbook.md) | Identity integration, environment configuration, and deployment operations |
+| [Redis Cluster development setup](docs/caching/RedisCluster.md) | Six-node local cluster, initialization, inspection, and container networking |
 
 Design notes record the project's evolution and may describe earlier stages.
 Use the current implementation and the runtime status above to distinguish

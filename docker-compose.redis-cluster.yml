@@ -1,0 +1,199 @@
+name: ecommerce-redis-cluster-dev
+
+services:
+  redis-7000:
+    image: redis:8.2.11-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-ecommerce-dev-only}
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server /usr/local/etc/redis/redis.conf \
+          --bind 0.0.0.0 \
+          --port 7000 \
+          --cluster-announce-ip "$$(hostname -i)" \
+          --cluster-announce-hostname redis-7000 \
+          --requirepass "$$REDISCLI_AUTH" \
+          --masterauth "$$REDISCLI_AUTH"
+    volumes:
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_7000_data:/data
+    networks:
+      - redis-cluster
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 7000 ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis-7001:
+    image: redis:8.2.11-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-ecommerce-dev-only}
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server /usr/local/etc/redis/redis.conf \
+          --bind 0.0.0.0 \
+          --port 7001 \
+          --cluster-announce-ip "$$(hostname -i)" \
+          --cluster-announce-hostname redis-7001 \
+          --requirepass "$$REDISCLI_AUTH" \
+          --masterauth "$$REDISCLI_AUTH"
+    volumes:
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_7001_data:/data
+    networks:
+      - redis-cluster
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 7001 ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis-7002:
+    image: redis:8.2.11-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-ecommerce-dev-only}
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server /usr/local/etc/redis/redis.conf \
+          --bind 0.0.0.0 \
+          --port 7002 \
+          --cluster-announce-ip "$$(hostname -i)" \
+          --cluster-announce-hostname redis-7002 \
+          --requirepass "$$REDISCLI_AUTH" \
+          --masterauth "$$REDISCLI_AUTH"
+    volumes:
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_7002_data:/data
+    networks:
+      - redis-cluster
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 7002 ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis-7003:
+    image: redis:8.2.11-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-ecommerce-dev-only}
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server /usr/local/etc/redis/redis.conf \
+          --bind 0.0.0.0 \
+          --port 7003 \
+          --cluster-announce-ip "$$(hostname -i)" \
+          --cluster-announce-hostname redis-7003 \
+          --requirepass "$$REDISCLI_AUTH" \
+          --masterauth "$$REDISCLI_AUTH"
+    volumes:
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_7003_data:/data
+    networks:
+      - redis-cluster
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 7003 ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis-7004:
+    image: redis:8.2.11-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-ecommerce-dev-only}
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server /usr/local/etc/redis/redis.conf \
+          --bind 0.0.0.0 \
+          --port 7004 \
+          --cluster-announce-ip "$$(hostname -i)" \
+          --cluster-announce-hostname redis-7004 \
+          --requirepass "$$REDISCLI_AUTH" \
+          --masterauth "$$REDISCLI_AUTH"
+    volumes:
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_7004_data:/data
+    networks:
+      - redis-cluster
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 7004 ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis-7005:
+    image: redis:8.2.11-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-ecommerce-dev-only}
+    command:
+      - sh
+      - -c
+      - |
+        exec redis-server /usr/local/etc/redis/redis.conf \
+          --bind 0.0.0.0 \
+          --port 7005 \
+          --cluster-announce-ip "$$(hostname -i)" \
+          --cluster-announce-hostname redis-7005 \
+          --requirepass "$$REDISCLI_AUTH" \
+          --masterauth "$$REDISCLI_AUTH"
+    volumes:
+      - ./infra/docker/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - redis_7005_data:/data
+    networks:
+      - redis-cluster
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 7005 ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis-cluster-init:
+    image: redis:8.2.11-alpine
+    restart: "no"
+    depends_on:
+      redis-7000:
+        condition: service_healthy
+      redis-7001:
+        condition: service_healthy
+      redis-7002:
+        condition: service_healthy
+      redis-7003:
+        condition: service_healthy
+      redis-7004:
+        condition: service_healthy
+      redis-7005:
+        condition: service_healthy
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-ecommerce-dev-only}
+    entrypoint: ["/bin/sh", "/usr/local/bin/redis-cluster-init.sh"]
+    volumes:
+      - ./scripts/redis-cluster-init.sh:/usr/local/bin/redis-cluster-init.sh:ro
+    networks:
+      - redis-cluster
+
+volumes:
+  redis_7000_data:
+  redis_7001_data:
+  redis_7002_data:
+  redis_7003_data:
+  redis_7004_data:
+  redis_7005_data:
+
+networks:
+  redis-cluster:
