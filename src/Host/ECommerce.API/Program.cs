@@ -1,6 +1,7 @@
 using BuildingBlocks.Application.Behaviors;
 using BuildingBlocks.Infrastructure.Extensions.Authentication;
 using BuildingBlocks.Infrastructure.Extensions.Middleware;
+using BuildingBlocks.Infrastructure.Caching;
 using BuildingBlocks.Messaging.RabbitMQ.DependencyInjection;
 using ECommerce.API.ExceptionHandlers;
 using ECommerce.API.Extensions;
@@ -85,6 +86,7 @@ try
     builder.Services.AddConfiguredDataProtection(builder.Configuration);
     builder.Services.AddJwtAuthentication(builder.Configuration);
     builder.Services.AddRequestContexts();
+    builder.Services.AddCachingInfrastructure(builder.Configuration);
     builder.Services.AddAuthServiceIntegration(builder.Configuration);
     builder.Services.AddMediaStorage(builder.Configuration);
     builder.Services.AddRabbitMqMessaging(builder.Configuration);
