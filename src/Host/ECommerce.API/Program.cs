@@ -1,6 +1,7 @@
 using BuildingBlocks.Application.Behaviors;
 using BuildingBlocks.Infrastructure.Extensions.Authentication;
 using BuildingBlocks.Infrastructure.Extensions.Middleware;
+using BuildingBlocks.Infrastructure.Caching;
 using BuildingBlocks.Messaging.RabbitMQ.DependencyInjection;
 using ECommerce.API.ExceptionHandlers;
 using ECommerce.API.Extensions;
@@ -12,6 +13,7 @@ using Serilog;
 using Subscription.Infrastructure.DependencyInjection;
 using System.Text.Json.Serialization;
 using System.Data;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -85,6 +87,7 @@ try
     builder.Services.AddConfiguredDataProtection(builder.Configuration);
     builder.Services.AddJwtAuthentication(builder.Configuration);
     builder.Services.AddRequestContexts();
+    builder.Services.AddCachingInfrastructure(builder.Configuration);
     builder.Services.AddAuthServiceIntegration(builder.Configuration);
     builder.Services.AddMediaStorage(builder.Configuration);
     builder.Services.AddRabbitMqMessaging(builder.Configuration);
@@ -186,6 +189,22 @@ try
     app.UseRequestContext();
     app.UseAuthorization();
     app.MapControllers();
+
+
+    // HealthChecks
+    app.MapHealthChecks("/health/live", new HealthCheckOptions
+    {
+        Predicate = _ => false
+    });
+
+    if (app.Configuration.GetValue<bool>($"{RedisOptions.SectionName}:Enabled"))
+    {
+        app.MapHealthChecks("/health/redis", new HealthCheckOptions
+        {
+            Predicate = check => check.Tags.Contains("redis")
+        });
+    }
+
 
     app.Run();
 }

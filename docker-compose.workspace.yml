@@ -1,0 +1,88 @@
+# Keep the existing development cluster's project, network and volume identities.
+name: ecommerce-redis-cluster-dev
+include:
+  - docker-compose.redis-cluster.yml
+
+services:
+  ecommerce-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD}
+      POSTGRES_MULTIPLE_DATABASES: ecommerce_store,ecommerce_catalog,ecommerce_customer,ecommerce_pricing,ecommerce_inventory,ecommerce_notification,ecommerce_order,ecommerce_payment,ecommerce_shipment,ecommerce_subscription
+    volumes:
+      - dev_postgres18:/var/lib/postgresql
+      - ./infra/docker/postgres/init-multiple-databases.sh:/docker-entrypoint-initdb.d/10-module-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  ecommerce-rabbitmq:
+    image: rabbitmq:4.2.9-management-alpine
+    hostname: ecommerce-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ecommerce
+      RABBITMQ_DEFAULT_PASS: ${DEV_RABBIT_PASSWORD:?Set DEV_RABBIT_PASSWORD}
+    volumes:
+      - dev_broker:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  ecommerce-api:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    restart: unless-stopped
+    working_dir: /workspace
+    command: ["dotnet", "watch", "--non-interactive", "--project", "src/Host/ECommerce.API/ECommerce.API.csproj", "run", "--no-launch-profile"]
+    ports:
+      - "127.0.0.1:5241:8080"
+    networks: [default, redis-cluster]
+    depends_on:
+      ecommerce-db:
+        condition: service_healthy
+      ecommerce-rabbitmq:
+        condition: service_healthy
+      redis-cluster-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./src:/workspace/src:ro
+      - dev_artifacts:/artifacts
+      - dev_nuget:/root/.nuget/packages
+      - dev_dp_keys:/keys
+      - ${APPDATA}/Microsoft/UserSecrets/716d3c42-2c8e-4814-914e-b9e97da19bc3:/root/.microsoft/usersecrets/716d3c42-2c8e-4814-914e-b9e97da19bc3:ro
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ArtifactsPath: /artifacts
+      DefaultItemExcludes: "**/bin/**;**/obj/**"
+      DOTNET_USE_POLLING_FILE_WATCHER: "1"
+      DOTNET_WATCH_RESTART_ON_RUDE_EDIT: "1"
+      DataProtection__KeysPath: /keys
+      Messaging__RabbitMq__HostName: ecommerce-rabbitmq
+      Messaging__RabbitMq__Password: ${DEV_RABBIT_PASSWORD}
+      Modules__Notification__Email__Provider: Mock
+      Modules__Notification__DispatchProcessor__Enabled: "false"
+      Caching__Redis__Enabled: "true"
+      Caching__Redis__Endpoints__0: redis-7000:7000
+      Caching__Redis__Endpoints__1: redis-7001:7001
+      Caching__Redis__Password: ${REDIS_PASSWORD:-ecommerce-dev-only}
+      Modules__Store__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_store;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+      Modules__Catalog__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_catalog;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+      Modules__Customer__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_customer;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+      Modules__Pricing__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_pricing;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+      Modules__Inventory__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_inventory;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+      Modules__Notification__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_notification;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+      Modules__Order__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_order;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+      Modules__Payment__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_payment;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+      Modules__Shipment__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_shipment;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+      Modules__Subscription__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_subscription;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
+
+volumes:
+  dev_postgres18:
+  dev_broker:
+  dev_artifacts:
+  dev_nuget:
+  dev_dp_keys:

@@ -512,6 +512,8 @@ The abstraction may support:
 - Tag-based invalidation
 - Per-operation cache policies
 
+Each get-or-create operation takes a CachePolicy containing local and distributed expiration durations. Both durations must be positive, and the local duration must be at most the distributed duration. Modules own the policies for their read models and bind their durations at startup when introducing a cached use case. BuildingBlocks.Infrastructure maps the policy to HybridCache entry options.
+
 The Infrastructure implementation should delegate supported operations to HybridCache.
 
 Do not recreate HybridCache functionality unnecessarily.
