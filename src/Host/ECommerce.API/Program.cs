@@ -13,6 +13,7 @@ using Serilog;
 using Subscription.Infrastructure.DependencyInjection;
 using System.Text.Json.Serialization;
 using System.Data;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -188,6 +189,22 @@ try
     app.UseRequestContext();
     app.UseAuthorization();
     app.MapControllers();
+
+
+    // HealthChecks
+    app.MapHealthChecks("/health/live", new HealthCheckOptions
+    {
+        Predicate = _ => false
+    });
+
+    if (app.Configuration.GetValue<bool>($"{RedisOptions.SectionName}:Enabled"))
+    {
+        app.MapHealthChecks("/health/redis", new HealthCheckOptions
+        {
+            Predicate = check => check.Tags.Contains("redis")
+        });
+    }
+
 
     app.Run();
 }

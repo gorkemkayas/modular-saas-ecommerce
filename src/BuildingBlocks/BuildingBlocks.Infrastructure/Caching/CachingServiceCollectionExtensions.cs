@@ -1,8 +1,10 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using StackExchange.Redis;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace BuildingBlocks.Infrastructure.Caching;
 
@@ -41,7 +43,10 @@ public static class CachingServiceCollectionExtensions
                 "Redis client name is required.")
             .ValidateOnStart();
 
+        var healthChecks = services.AddHealthChecks();
+
         services.AddHybridCache();
+        services.AddSingleton<ICacheService,HybridCacheService>();
 
         if (!configuration.GetValue<bool>($"{RedisOptions.SectionName}:Enabled"))
             return services;
@@ -80,6 +85,11 @@ public static class CachingServiceCollectionExtensions
                     () => Task.FromResult(multiplexer);
             });
         
+        healthChecks.AddCheck<RedisHealthCheck>(
+            name: "redis",
+            failureStatus: HealthStatus.Degraded,
+            tags: ["redis"]);
+
         return services;
     }
 }

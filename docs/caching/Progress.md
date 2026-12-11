@@ -6,14 +6,14 @@
 | --- | --- |
 | Initiative | Distributed Caching Infrastructure |
 | Overall Status | In Progress |
-| Current Phase | Phase 01 — Redis Cluster Infrastructure |
-| Current Issue | #30 |
-| Current Task | Issue #30 reviewed and committed locally; developer issue approval remains pending |
-| Last Updated | 2026-12-08 |
+| Current Phase | Phase 02 — Shared Redis and Caching Infrastructure |
+| Current Issue | #31 |
+| Current Task | Issue #31 verification recorded |
+| Last Updated | 2026-12-12 |
 
 The distributed caching architecture and implementation plan have been prepared, reconciled with the thirteen-issue roadmap, and reviewed against the current repository.
 
-Issue #30 Redis Cluster development infrastructure has been implemented and verified for container-based clients. Application caching remains unimplemented.
+Issue #30 Redis Cluster development infrastructure has been implemented and verified for container-based clients. Issue #31 has a working shared cache registration and application-facing read-through abstraction.
 
 ---
 
@@ -44,7 +44,7 @@ Keep this document concise and relevant to the current implementation state.
 | Phase | Issue | Description | Technical Status |
 | --- | --- | --- | --- |
 | 01 | [#30](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/30) | Redis Cluster Infrastructure | Verified |
-| 02 | [#31](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/31) | Shared Caching Infrastructure | Not Started |
+| 02 | [#31](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/31) | Shared Caching Infrastructure | Verified |
 | 03 | [#32](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32) | Multi-Level Caching | Not Started |
 | 04 | [#33](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33) | Cluster Failover and Resharding | Not Started |
 | 05 | [#34](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/34) | Redis Pub/Sub Backplane | Not Started |
@@ -75,27 +75,31 @@ Technical verification does not automatically close a GitHub issue or approve a 
 
 ### Active Phase
 
-Phase 01 — Redis Cluster Infrastructure
+Phase 02 — Shared Redis and Caching Infrastructure
 
 ### Active Issue
 
-[#30 — Set up Redis Cluster infrastructure with Docker Compose](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/30)
+[#31 — Implement shared Redis and caching infrastructure](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/31)
 
 ### Active Task
 
-Infrastructure review and technical verification are complete. The changes have been committed locally; developer issue approval remains separate from issue closure.
+Issue #31 implementation and scoped verification are complete.
 
-### Completed Tasks
+### Implemented and Verified
 
-P01-T01 through P01-T08 were implemented and verified for the selected container-based development topology.
+- The API calls the shared registration. It binds and validates Redis options, registers a singleton connection multiplexer when Redis is enabled, and wires Redis-backed distributed caching into HybridCache.
+- `ICacheService.GetOrCreateAsync` delegates to HybridCache. The registration works with Redis disabled, and a second call for the same key reuses the L1 value.
+- Two separate .NET processes verified Redis L2 population and retrieval through the same DI registration and `ICacheService`.
+- The API exposes `/health/live` independently of Redis and maps `/health/redis` when Redis is enabled. The developer reported that the Redis endpoint detected a manually induced Redis outage.
 
-### Pending Tasks
+### Verification Limitations
 
-Developer approval and GitHub workflow for Issue #30 remain pending. Application Redis registration remains in Issue #31.
+- The complete API unit test suite has 14 failures in the existing storefront controller tests. The tests expect `GetPublishedStoreFrontBySlugQuery`, while the controller sends `GetStoreBySlugQuery`.
+- Cache use through a business query will be verified in Issue #32 when the first read is wired.
 
 ### Changed Files
 
-`docker-compose.redis-cluster.yml`, `docker-compose.redis-cluster.test.yml`, `docker-compose.redis-app-network.yml`, `infra/docker/redis/redis.conf`, `scripts/redis-cluster-init.sh`, `scripts/RedisClusterSmoke/`, `docs/caching/RedisCluster.md`, `docs/caching/ImplementationPlan.md`, `docs/caching/Progress.md`, and `README.md`.
+`ICacheService.cs` defines the application contract. `HybridCacheService.cs` implements it, and `CachingServiceCollectionExtensions.cs` registers it. `CachingServiceCollectionExtensionsTests.cs` covers DI resolution, L1 reuse, and conditional health and singleton connection registrations. `CacheKeyTests.cs` covers tenant and module separation.
 
 ---
 
@@ -154,6 +158,12 @@ Record actual build, test, infrastructure inspection and benchmark results here.
 | 2026-12-08 | #30 | Isolated tmpfs clean startup, repeated `up`, and partial empty startup | Passed | Init exited 0; repeated startup skipped creation and preserved node ID; partial nodes joined and gained one replica per primary. |
 | 2026-12-08 | #30 | Persistent development node restart | Passed | Redis 7000 kept its node ID and a short-lived test value; cluster returned to `ok`. Test key removed. |
 | 2026-12-08 | #30 | Pre-commit review: `docker compose config --quiet`, `dotnet build --no-restore`, `git diff --check`, live `CLUSTER INFO`, and container-based .NET smoke | Passed | Six Redis containers healthy; 16,384 slots assigned; all six endpoints connected. Build emitted NU1900 because NuGet vulnerability data was unavailable. Actual ecommerce API connection remains Issue #31. |
+| 2026-12-11 | #31 | `dotnet build src/Host/ECommerce.API/ECommerce.API.csproj --no-restore -m:1` | Passed | API compiled with zero errors and two warnings during the initial DI verification. |
+| 2026-12-11 | #31 | Filtered MSTest run for `CachingServiceCollectionExtensionsTests` | Passed | Developer reported one test passed and seven build warnings. |
+| 2026-12-11 | #31 | Two-process `ICacheService` smoke test against an isolated Redis Cluster | Passed | Cluster reported 16,384 assigned slots. The writer called its factory once and waited for the Redis key before exiting. The fresh reader returned the expected value with zero factory calls. An earlier run exited the writer immediately and missed in L2. |
+| 2026-12-12 | #31 | Development API health endpoints with Redis running and then stopped | Developer verified | Both routes returned HTTP 200 in the initial request capture. The developer subsequently inspected the response and confirmed that the Redis endpoint reported a failure when the Redis instances were stopped. |
+| 2026-12-12 | #31 | API build and focused cache MSTest run | Passed | API build reported zero errors and two warnings (NU1510 and NU1903). Twelve focused cases passed. |
+| 2026-12-12 | #31 | Full API MSTest run | Failed | 204 passed, 21 skipped, and 14 failed. All failures were in the existing storefront controller tests due to their query expectations. |
 
 ### Verification Rules
 
@@ -246,34 +256,42 @@ Record actual build, test, infrastructure inspection and benchmark results here.
 
 ---
 
+### Session 004 — Shared cache abstraction and L1/L2 verification
+
+**Date:** 2026-12-11
+
+**Issue:** #31
+
+The developer agreed to start with a single `GetOrCreateAsync` operation. The application contract uses framework-independent types, and the Infrastructure implementation delegates to HybridCache. The local L1 test and the separate Redis Cluster smoke test passed. The smoke test used a temporary console application and did not exercise full API startup or HTTP requests. Its first read attempt missed after the writer exited immediately. The successful run confirmed the Redis key before starting the reader.
+
+---
+
+### Session 005 — Per-operation expiration and cancellation
+
+**Date:** 2026-12-11
+
+**Issue:** #31, P02-T08
+
+- Added immutable `CachePolicy` to the application contract. Callers provide positive local and distributed durations with local expiration bounded by distributed expiration. The adapter forwards both durations and the caller token to HybridCache.
+- Nine focused MSTest cases passed across CachePolicyTests, CacheKeyTests and CachingServiceCollectionExtensionsTests, covering invalid durations, two expiration mappings, cancellation of a running factory with one caller, L1 reuse and tenant key separation.
+- A temporary two-process smoke test against an isolated Redis Cluster observed 59.901 seconds remaining for a 60-second distributed policy. The second process read the value with zero factory calls. Local expiration mapping was verified at the adapter boundary.
+- Module-specific configuration belongs with the first cached use case in Issue #32. Redis health checks are next in Issue #31.
+
+---
+
+### Session 006 — Redis health and final shared caching verification
+
+**Date:** 2026-12-12
+
+**Issue:** #31
+
+Conditional registration tests verified the Redis health check, its tag and degraded failure status, and the singleton connection registration. The module isolation test changed only the module while holding the tenant and resource constant. The developer exercised the API health endpoints and verified that the Redis dependency check detected a local outage. The scoped cache suite passed. The full API suite exposed the existing storefront query mismatch.
+
+---
+
 ## 9. Next Action
 
-Issue #30 infrastructure was reviewed and committed locally. Developer issue approval and GitHub workflow remain pending; application Redis registration and cache integration remain Issue #31 work.
-
-### Next Phase
-
-Phase 01 — Redis Cluster Infrastructure
-
-### Next Issue
-
-[#30 — Set up Redis Cluster infrastructure with Docker Compose](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/30)
-
-### Next Task
-
-Developer approval and GitHub workflow for Issue #30. Start Issue #31 only when separately assigned.
-
-### Before Starting
-
-- Read repository-wide development rules.
-- Read Architecture.md.
-- Read Phase 01 of ImplementationPlan.md.
-- Read GitHub Issue #30.
-- Inspect existing Docker Compose files and infrastructure configuration.
-- Confirm the selected container-based topology and local verification evidence.
-- Review the network override for the separate API Compose project.
-- Review documented limitations and operational steps.
-
-Do not proceed beyond the explicitly assigned scope.
+The initial code review found that authenticated Catalog routes use the tenant GUID as their commerce `StoreId`, while the Store aggregate has a separately generated `Id`. Storefront slug lookups return both identities. Confirm the scope and visibility rules for each candidate representation before implementing key generation. Review Issue #31 and start Issue #32 when assigned. Verify the first cached Catalog read through the API and confirm its tenant scope and visibility rules.
 
 ---
 
