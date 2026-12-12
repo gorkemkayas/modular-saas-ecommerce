@@ -4,6 +4,12 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
+FROM deps AS development
+RUN chown node:node /app
+COPY --chown=node:node . .
+USER node
+CMD ["./node_modules/.bin/next", "dev", "--webpack", "--hostname", "0.0.0.0"]
+
 FROM node:22-alpine AS builder
 WORKDIR /app
 

@@ -464,7 +464,7 @@ dotnet tool install --global dotnet-ef --version "10.*"
 
 ### 2. Start RabbitMQ
 
-For the complete Windows/Cursor development environment with the API, PostgreSQL,
+For the Linux or Windows development workspace with the frontend, API, PostgreSQL,
 RabbitMQ and Redis Cluster in Docker, follow the [container workspace guide](docs/DevelopmentWorkspace.md).
 
 ```powershell
