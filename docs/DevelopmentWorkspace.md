@@ -1,13 +1,45 @@
 # Container development workspace
 
-Open the repository in Cursor on Windows. Docker Desktop must be running Linux
-containers. Run the commands below in PowerShell from the repository root.
-The workspace Compose file includes the existing six-node development cluster.
-It uses the same project name and Redis volumes. PostgreSQL and RabbitMQ use
-dedicated development volumes. The API joins the database/broker network and
-the Redis network. Only the API publishes a host port, on loopback.
+Open the repository in Rider or your preferred editor on Linux or Windows.
+Run Compose from the repository root against a Linux Docker Engine.
+The workspace runs the Next.js development server, API, PostgreSQL, RabbitMQ
+and the six-node Redis Cluster. Only the frontend (3000) and API (5241)
+publish loopback ports. The API joins both the database/broker and Redis networks.
 
-## Start and stop
+## Linux
+
+Keep the workspace settings in `~/.config/ECommerceDev/workspace.env`
+(mode 600). Set `ECOMMERCE_USER_SECRETS_ROOT` to the absolute path to
+`~/.microsoft/usersecrets`. The mounted project directory must exist and
+contain the API's development secrets. Keep existing passwords when migrating.
+
+Start the full development session with `./scripts/workspace.sh`. For detached
+operation or a status check, use `./scripts/workspace.sh up -d --build` or
+`./scripts/workspace.sh ps -a`. The script also accepts `stop` and `logs`.
+The equivalent commands for detached startup with a separate watch process are
+shown below.
+
+```bash
+dc=(docker compose --env-file "$HOME/.config/ECommerceDev/workspace.env" -f docker-compose.workspace.yml)
+"${dc[@]}" config --quiet
+"${dc[@]}" up -d --build
+"${dc[@]}" watch --no-up ecommerce-frontend
+```
+
+Open `http://localhost:3000` or `http://localhost:5241/scalar/v1`. Leave
+the watch command running while editing frontend files. It syncs source and
+rebuilds the frontend image on npm dependency changes. The API watches its
+read-only source bind mount independently. Stop the watcher with Ctrl+C and
+use `"${dc[@]}" stop` to stop the containers while retaining data.
+
+A fresh Linux Docker Engine has its own volumes. For a migration, restore
+the workspace data before starting the application. Use the same PostgreSQL
+major version, RabbitMQ node name, Redis node configuration and project
+name as the source. Preserve all six Redis data directories, RabbitMQ data
+and the API Data Protection key ring in addition to the module databases.
+Restore only into empty targets and retain the source backup.
+
+## Windows
 
 ```powershell
 $settings = Join-Path $env:LOCALAPPDATA 'ECommerceDev/workspace.env'
@@ -26,13 +58,48 @@ Windows .NET user secrets as described in the README. Only that project's
 secrets directory is mounted into the API, read-only. Container connection
 settings override the Windows database and broker addresses.
 
-Visit `http://localhost:5241/scalar/v1`. Edit a C# file in Cursor and save.
+Visit `http://localhost:5241/scalar/v1`. Edit a C# file and save.
 The SDK container watches the mounted source tree and hot reloads supported
 changes or restarts the API. Linux build outputs and NuGet packages live on
 Docker volumes. Use `docker @dc stop` to stop the workspace and retain data.
 Starting it again uses the same volumes.
 
-The external AuthService is a separate dependency. Set its trusted HTTPS URL
+For frontend edits run `docker @dc watch --no-up ecommerce-frontend`.
+
+## Local identity service
+
+The `local-identity` profile builds the separate AuthService repository.
+The verified revision is `cdf853b19ec9a0cff3edf74bdf9f09f603d89582`. Clone
+`https://github.com/gorkemkayas/AuthService.git` into `../AuthService`, or set
+`AUTH_SERVICE_SOURCE` to an existing checkout. The profile runs the API and its
+own PostgreSQL 16 volume. New identity volumes receive the upstream development
+seed. Historical identities require an AuthService database backup.
+
+Set these entries in the private workspace environment file:
+
+| Setting | Local value |
+| --- | --- |
+| `COMPOSE_PROFILES` | `local-identity` |
+| `AuthService__BaseUrl`, `Jwt__Issuer` | `http://auth-api:8080` |
+| `Jwt__Secret` | Random local signing key of at least 32 bytes |
+| `ServiceTokens__ECommerce` | Random local service token |
+| `DEV_AUTH_POSTGRES_PASSWORD` | Separate random alphanumeric database password |
+| `AUTH_WORKSPACE_ENV_FILE` | Absolute path to the private identity environment file |
+
+In the identity environment file (mode 600), set `Jwt__Issuer` and
+`Jwt__Secret` to the same values as the commerce API and
+`ECommerce__ServiceToken` to its `ServiceTokens__ECommerce` value.
+Set `Seed__AdminPassword` to a strong development-only password. The identity
+service runs migrations at startup. Its health endpoint is reachable at
+`http://auth-api:8080/health` inside Compose. External SMTP delivery is
+disabled for this workspace.
+
+## External identity service
+
+For an independently hosted AuthService, omit the local profile. Set `AuthService__BaseUrl`
+in the private workspace settings to configure its reachable development URL
+for both containers. Set `AUTH_SERVICE_API_KEY` there for the frontend registration
+route and keep the API's key in user secrets. Alternatively, set the API URL
 using the API's `AuthService:BaseUrl` user secret or a development Compose
 override. An address using localhost inside the API refers to the API container.
 For a Windows-hosted identity service provide an address reachable from Docker

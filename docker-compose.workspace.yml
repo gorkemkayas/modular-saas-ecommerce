@@ -4,6 +4,43 @@ include:
   - docker-compose.redis-cluster.yml
 
 services:
+  auth-db:
+    profiles: [local-identity]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: AuthServerDb
+      POSTGRES_PASSWORD: ${DEV_AUTH_POSTGRES_PASSWORD:-}
+    volumes:
+      - dev_identity_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "AuthServerDb"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  auth-api:
+    profiles: [local-identity]
+    build:
+      context: ${AUTH_SERVICE_SOURCE:-../AuthService}
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    env_file: ${AUTH_WORKSPACE_ENV_FILE:-./.env.workspace.identity}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      DatabaseConfigurations__AuthDatabase: PostgreSQL
+      DatabaseConfigurations__ConnectionString: Host=auth-db;Database=AuthServerDb;Username=postgres;Password=${DEV_AUTH_POSTGRES_PASSWORD:-}
+      ECommerce__ApiBaseUrl: http://ecommerce-api:8080
+      Email__SmtpHost: localhost
+      Email__SmtpUser: ""
+      Email__SmtpPass: ""
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   ecommerce-db:
     image: postgres:18-alpine
     environment:
@@ -52,7 +89,12 @@ services:
       - dev_artifacts:/artifacts
       - dev_nuget:/root/.nuget/packages
       - dev_dp_keys:/keys
-      - ${APPDATA}/Microsoft/UserSecrets/716d3c42-2c8e-4814-914e-b9e97da19bc3:/root/.microsoft/usersecrets/716d3c42-2c8e-4814-914e-b9e97da19bc3:ro
+      - type: bind
+        source: ${ECOMMERCE_USER_SECRETS_ROOT:-${APPDATA}/Microsoft/UserSecrets}/716d3c42-2c8e-4814-914e-b9e97da19bc3
+        target: /root/.microsoft/usersecrets/716d3c42-2c8e-4814-914e-b9e97da19bc3
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
@@ -61,6 +103,10 @@ services:
       DOTNET_USE_POLLING_FILE_WATCHER: "1"
       DOTNET_WATCH_RESTART_ON_RUDE_EDIT: "1"
       DataProtection__KeysPath: /keys
+      AuthService__BaseUrl:
+      Jwt__Issuer:
+      Jwt__Secret:
+      ServiceTokens__ECommerce:
       Messaging__RabbitMq__HostName: ecommerce-rabbitmq
       Messaging__RabbitMq__Password: ${DEV_RABBIT_PASSWORD}
       Modules__Notification__Email__Provider: Mock
@@ -80,7 +126,36 @@ services:
       Modules__Shipment__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_shipment;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
       Modules__Subscription__Database__ConnectionString: Host=ecommerce-db;Database=ecommerce_subscription;Username=postgres;Password=${DEV_POSTGRES_PASSWORD}
 
+  ecommerce-frontend:
+    build:
+      context: ./frontend
+      target: development
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - ecommerce-api
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://ecommerce-api:8080
+      NEXT_PUBLIC_DEFAULT_STORE_SLUG: ${NEXT_PUBLIC_DEFAULT_STORE_SLUG:-}
+      AUTH_SERVICE_BASE_URL: ${AuthService__BaseUrl:-${AUTH_SERVICE_BASE_URL:-}}
+      AUTH_SERVICE_API_KEY: ${AUTH_SERVICE_API_KEY:-}
+      NEXT_TELEMETRY_DISABLED: "1"
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend
+          target: /app
+          initial_sync: true
+          ignore:
+            - package.json
+            - package-lock.json
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
+
 volumes:
+  dev_identity_db:
   dev_postgres18:
   dev_broker:
   dev_artifacts:
