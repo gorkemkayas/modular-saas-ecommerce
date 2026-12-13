@@ -1,4 +1,6 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
+using Catalog.Application.Categories.Caching;
 using Catalog.Application.Exceptions;
 using Catalog.Domain.Repositories;
 using Catalog.Domain.ValueObjects;
@@ -10,11 +12,19 @@ namespace Catalog.Application.Categories.Commands.UpdateCategory
     {
         private readonly ICategoryRepository _categoryRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly CategoryCacheKeys _categoryCacheKeys;
 
-        public UpdateCategoryCommandHandler(ICategoryRepository categoryRepository, IUnitOfWork unitOfWork)
+        public UpdateCategoryCommandHandler(
+            ICategoryRepository categoryRepository,
+            IUnitOfWork unitOfWork,
+            ICacheService cacheService,
+            CategoryCacheKeys categoryCacheKeys)
         {
             _categoryRepository = categoryRepository;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _categoryCacheKeys = categoryCacheKeys;
         }
 
         public async Task Handle(UpdateCategoryCommand command, CancellationToken cancellationToken)
@@ -41,6 +51,9 @@ namespace Catalog.Application.Categories.Commands.UpdateCategory
             category.SetSortOrder(command.SortOrder);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            var key = _categoryCacheKeys.Tree(command.StoreId);
+            await _cacheService.RemoveAsync(key, cancellationToken);
         }
     }
 }

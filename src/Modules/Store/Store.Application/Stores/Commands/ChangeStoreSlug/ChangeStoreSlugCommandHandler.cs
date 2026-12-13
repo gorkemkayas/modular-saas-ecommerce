@@ -1,5 +1,7 @@
-﻿using MediatR;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using MediatR;
 using Store.Application.Abstractions;
+using Store.Application.Stores.Caching;
 using Store.Application.Exceptions;
 using Store.Domain.Stores;
 using Store.Domain.ValueObjects;
@@ -10,11 +12,19 @@ namespace Store.Application.Stores.Commands.ChangeStoreSlug
     {
         private readonly IStoreRepository _storeRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly StoreCacheKeys _cacheKeys;
 
-        public ChangeStoreSlugCommandHandler(IStoreRepository storeRepository, IUnitOfWork unitOfWork)
+        public ChangeStoreSlugCommandHandler(
+            IStoreRepository storeRepository,
+            IUnitOfWork unitOfWork,
+            ICacheService cacheService,
+            StoreCacheKeys cacheKeys)
         {
             _storeRepository = storeRepository;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _cacheKeys = cacheKeys;
 
         }
 
@@ -32,6 +42,8 @@ namespace Store.Application.Stores.Commands.ChangeStoreSlug
 
             store.ChangeSlug(newSlug);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            await _cacheService.RemoveAsync(_cacheKeys.AdminStoreInfo(command.TenantId), cancellationToken);
 
         }
     }

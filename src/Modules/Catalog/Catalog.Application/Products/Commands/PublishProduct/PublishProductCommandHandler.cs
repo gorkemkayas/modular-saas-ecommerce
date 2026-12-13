@@ -1,6 +1,8 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
 using Catalog.Application.Abstractions.Integrations;
 using Catalog.Application.Exceptions;
+using Catalog.Application.Products.Caching;
 using Catalog.Domain.Entities;
 using Catalog.Domain.Enums;
 using Catalog.Domain.Repositories;
@@ -13,15 +15,21 @@ namespace Catalog.Application.Products.Commands.PublishProduct
         private readonly IProductRepository _productRepository;
         private readonly IProductPricingAvailabilityChecker _pricingAvailabilityChecker;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly ProductCacheKeys _productCacheKeys;
 
         public PublishProductCommandHandler(
             IProductRepository productRepository,
             IProductPricingAvailabilityChecker pricingAvailabilityChecker,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            ICacheService cacheService,
+            ProductCacheKeys productCacheKeys)
         {
             _productRepository = productRepository;
             _pricingAvailabilityChecker = pricingAvailabilityChecker;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _productCacheKeys = productCacheKeys;
         }
 
         public async Task Handle(PublishProductCommand command, CancellationToken cancellationToken)
@@ -43,6 +51,9 @@ namespace Catalog.Application.Products.Commands.PublishProduct
             product.Publish();
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            var key = _productCacheKeys.Detail(command.StoreId, command.ProductId);
+            await _cacheService.RemoveAsync(key, cancellationToken);
         }
 
         private static IReadOnlyCollection<ProductPricingAvailabilityTarget> BuildPricingTargets(Product product)

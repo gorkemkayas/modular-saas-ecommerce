@@ -1,5 +1,7 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
 using Catalog.Application.Exceptions;
+using Catalog.Application.Products.Caching;
 using Catalog.Domain.Repositories;
 using Catalog.Domain.ValueObjects;
 using MediatR;
@@ -12,17 +14,23 @@ namespace Catalog.Application.Products.Commands.AddVariant
         private readonly IProductRepository _productRepository;
         private readonly IAttributeDefinitionRepository _attributeDefinitionRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly ProductCacheKeys _productCacheKeys;
         private readonly ILogger<AddVariantCommandHandler> _logger;
 
         public AddVariantCommandHandler(
             IProductRepository productRepository,
             IAttributeDefinitionRepository attributeDefinitionRepository,
             IUnitOfWork unitOfWork,
-            ILogger<AddVariantCommandHandler> logger)
+            ILogger<AddVariantCommandHandler> logger,
+            ICacheService cacheService,
+            ProductCacheKeys productCacheKeys)
         {
             _productRepository = productRepository;
             _attributeDefinitionRepository = attributeDefinitionRepository;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _productCacheKeys = productCacheKeys;
             _logger = logger;
         }
 
@@ -78,6 +86,9 @@ namespace Catalog.Application.Products.Commands.AddVariant
                     .ToArray());
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            var key = _productCacheKeys.Detail(command.StoreId, command.ProductId);
+            await _cacheService.RemoveAsync(key, cancellationToken);
 
             _logger.LogInformation(
                 "Catalog product variant added | ProductId: {ProductId} | VariantId: {VariantId} | StoreId: {StoreId}",

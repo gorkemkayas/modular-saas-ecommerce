@@ -1,4 +1,6 @@
-﻿using System;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using Store.Application.Stores.Caching;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -28,7 +30,11 @@ namespace Store.Application.Stores.Commands.UpdateStoreProfile.UnitTests
         {
             _mockStoreRepository = new Mock<IStoreRepository>();
             _mockUnitOfWork = new Mock<IUnitOfWork>();
-            _handler = new UpdateStoreProfileCommandHandler(_mockStoreRepository.Object, _mockUnitOfWork.Object);
+            _handler = new UpdateStoreProfileCommandHandler(
+                _mockStoreRepository.Object,
+                _mockUnitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
         }
 
         /// <summary>
@@ -388,7 +394,9 @@ namespace Store.Application.Stores.Commands.UpdateStoreProfile.UnitTests
             // Act
             UpdateStoreProfileCommandHandler handler = new UpdateStoreProfileCommandHandler(
                 storeRepositoryMock.Object,
-                unitOfWorkMock.Object);
+                unitOfWorkMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -408,7 +416,9 @@ namespace Store.Application.Stores.Commands.UpdateStoreProfile.UnitTests
             // Act
             UpdateStoreProfileCommandHandler handler = new UpdateStoreProfileCommandHandler(
                 storeRepository!,
-                unitOfWorkMock.Object);
+                unitOfWorkMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -428,7 +438,9 @@ namespace Store.Application.Stores.Commands.UpdateStoreProfile.UnitTests
             // Act
             UpdateStoreProfileCommandHandler handler = new UpdateStoreProfileCommandHandler(
                 storeRepositoryMock.Object,
-                unitOfWork!);
+                unitOfWork!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -448,7 +460,9 @@ namespace Store.Application.Stores.Commands.UpdateStoreProfile.UnitTests
             // Act
             UpdateStoreProfileCommandHandler handler = new UpdateStoreProfileCommandHandler(
                 storeRepository!,
-                unitOfWork!);
+                unitOfWork!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);

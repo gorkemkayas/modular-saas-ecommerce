@@ -6,10 +6,10 @@
 | --- | --- |
 | Initiative | Distributed Caching Infrastructure |
 | Overall Status | In Progress |
-| Current Phase | Phase 02 — Shared Redis and Caching Infrastructure |
-| Current Issue | #31 |
-| Current Task | Issue #31 verification recorded |
-| Last Updated | 2026-12-12 |
+| Current Phase | Phase 03 — Multi-Level Caching |
+| Current Issue | #32 |
+| Current Task | Initial baseline and verification recorded, pending developer review |
+| Last Updated | 2026-12-13 |
 
 The distributed caching architecture and implementation plan have been prepared, reconciled with the thirteen-issue roadmap, and reviewed against the current repository.
 
@@ -45,7 +45,7 @@ Keep this document concise and relevant to the current implementation state.
 | --- | --- | --- | --- |
 | 01 | [#30](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/30) | Redis Cluster Infrastructure | Verified |
 | 02 | [#31](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/31) | Shared Caching Infrastructure | Verified |
-| 03 | [#32](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32) | Multi-Level Caching | Not Started |
+| 03 | [#32](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32) | Multi-Level Caching | In Progress |
 | 04 | [#33](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33) | Cluster Failover and Resharding | Not Started |
 | 05 | [#34](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/34) | Redis Pub/Sub Backplane | Not Started |
 | 06 | [#35](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/35) | Backplane Reliability | Not Started |
@@ -75,15 +75,15 @@ Technical verification does not automatically close a GitHub issue or approve a 
 
 ### Active Phase
 
-Phase 02 — Shared Redis and Caching Infrastructure
+Phase 03 — Multi-Level Caching
 
 ### Active Issue
 
-[#31 — Implement shared Redis and caching infrastructure](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/31)
+[#32 — Implement multi-level caching with HybridCache and Redis](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32)
 
 ### Active Task
 
-Issue #31 implementation and scoped verification are complete.
+The Catalog product-detail query and tenant-admin category tree use their configured cache policies. All ten existing product-detail writes and all five category-tree writes invalidate their respective store-scoped keys after a successful save. PostgreSQL and Redis integration tests verify cache reads and invalidation for both representations, including product-detail expiration and invalidation of an empty category tree on creation.
 
 ### Implemented and Verified
 
@@ -95,7 +95,7 @@ Issue #31 implementation and scoped verification are complete.
 ### Verification Limitations
 
 - The complete API unit test suite has 14 failures in the existing storefront controller tests. The tests expect `GetPublishedStoreFrontBySlugQuery`, while the controller sends `GetStoreBySlugQuery`.
-- Cache use through a business query will be verified in Issue #32 when the first read is wired.
+- The product baseline covers sequential reads against local containers. Production traffic, Redis Cluster and cross-instance L1 synchronization remain unverified.
 
 ### Changed Files
 
@@ -287,11 +287,160 @@ The developer agreed to start with a single `GetOrCreateAsync` operation. The ap
 
 Conditional registration tests verified the Redis health check, its tag and degraded failure status, and the singleton connection registration. The module isolation test changed only the module while holding the tenant and resource constant. The developer exercised the API health endpoints and verified that the Redis dependency check detected a local outage. The scoped cache suite passed. The full API suite exposed the existing storefront query mismatch.
 
+### Session 007 — Catalog product-detail expiration policy
+
+**Issue:** #32
+
+The API configures `Caching:Policies:Catalog:ProductDetail` with a 30-second L1 TTL and a five-minute L2 TTL. Catalog Infrastructure validates both durations at startup and exposes the immutable policy through the `CatalogCachePolicies` singleton. The singleton takes a snapshot on first resolution. Restart the application to apply changes.
+
+The API test project built and all 16 focused tests passed across `CatalogCachePoliciesTests`, `CacheKeyTests`, and `CachePolicyTests`. The new tests verify configuration binding, singleton lifetime, and startup validation for missing or invalid durations. The product query and update handlers are pending.
+
+### Session 008 — Catalog product-detail read verification
+
+**Issue:** #32
+
+All nine focused tests passed across `ProductDetailCacheTests` and `CatalogCachePoliciesTests`. The handler tests used HybridCache with Redis disabled and a mocked Catalog read service. They verified payload equivalence after a local cache hit, separation of identical product IDs across stores, and repeated reads for missing products. HTTP behavior, PostgreSQL, Redis L2, and post-commit invalidation were outside this verification.
+
+### Session 009 — Product details update invalidation verification
+
+**Issue:** #32
+
+All nine Catalog Application unit tests passed. Two new tests verify that `UpdateProductDetailsCommandHandler` removes the exact store-scoped product-detail key once after the save completes and makes no cache call when the save fails. These tests mock the unit of work and cache service. PostgreSQL and Redis behavior remains to be verified together.
+
+### Session 010 — Product slug change invalidation
+
+**Issue:** #32
+
+`ChangeProductSlugCommandHandler` removes the store-scoped product-detail key after a successful save. All 11 Catalog Application unit tests passed. The new tests verify removal after save completion and confirm that a duplicate slug causes neither a save nor a cache call.
+
+### Session 011 — Product category assignment invalidation
+
+**Issue:** #32
+
+`AssignProductCategoriesCommandHandler` removes the store-scoped product-detail key after a successful save. All 13 Catalog Application unit tests passed. The new tests verify exact key removal after save completion and confirm that a category missing from the store causes neither a save nor a cache call. PostgreSQL and Redis verification remains pending.
+
+### Session 012 — Remaining product-detail write invalidations
+
+**Issue:** #32
+
+Added post-save product-detail invalidation to `SetProductAttributes`, `AddVariant`, `AddProductMedia`, `ActivateProduct`, `ArchiveProduct`, `PublishProduct`, and `UnpublishProduct`. All 20 Catalog Application unit tests passed. Seven new tests hold the save operation open and verify that each command removes the exact store-scoped product-detail key once the save completes. The API built and nine focused cache tests also passed. Real PostgreSQL and Redis invalidation is still pending.
+
+### Session 013 — Product-detail PostgreSQL and Redis integration
+
+**Issue:** #32
+
+All eight Catalog Infrastructure integration tests passed, including two new tests that seed their own products in isolated PostgreSQL and standalone Redis containers. The tests exercise the real Catalog handlers and caching registration. They verify a PostgreSQL read on a total miss, local reuse, a Redis hit from an independent service provider without a PostgreSQL read, expiry at both layers, and cache invalidation after `UpdateProductDetails` persists a changed name. HTTP routing and Redis Cluster behavior were outside this run.
+
+### Session 014 — Catalog-wide cache policy location
+
+**Issue:** #32
+
+Moved `CatalogCachePolicies` to `Catalog.Application.Caching` now that it contains both product-detail and category-tree policies. Updated consumers and test fixtures to supply both policies. The API built, all 21 focused API caching tests passed, and all eight Catalog Infrastructure integration tests passed. Category-tree query caching and write invalidation remain pending.
+
+### Session 015 — Tenant-admin category tree caching
+
+**Issue:** #32
+
+`GetCategoryTreeQueryHandler` uses the store-scoped tree key and the configured `CategoryTree` policy. `CreateCategory`, `UpdateCategory`, `ChangeCategoryParent`, `ActivateCategory`, and `DeactivateCategory` remove that key after saving. A valid empty tree is cacheable and category creation invalidates it. Product-category assignments have no effect on this representation.
+
+All 20 Catalog Application unit tests and 10 Catalog Infrastructure integration tests passed. The category integration tests verify PostgreSQL fallback, L1 and L2 hits, store isolation and fresh reads after all five category writes. They use isolated PostgreSQL and standalone Redis, with a mocked subscription quota for category creation. HTTP routing and Redis Cluster behavior were outside this run.
+
+---
+
+### Session 016 — Tenant-admin Store information read
+
+**Issue:** #32
+
+`GET /api/stores/me` sends `GetAdminStoreInfoQuery`, which uses the tenant-scoped key and configured Store policy. On a cache miss it delegates to the existing tenant lookup. Missing stores still return HTTP 404 and are not cached. Other callers continue to use the existing queries. The API built, and the focused test run reported 146 passed and one skipped. The handler test used HybridCache L1 and a mocked lookup. Store write invalidation and PostgreSQL/Redis verification remain pending, so the admin read can return stale information until expiration.
+
+---
+
+### Session 017 — Tenant-admin Store write invalidation
+
+**Issue:** #32
+
+The eight commands that change or remove a cached Store response now invalidate the tenant's admin Store key after a successful save. The new integration test seeds its own stores in isolated PostgreSQL and standalone Redis, verifies that each command removes the exact Redis key while preserving another tenant's key, and confirms that the next read returns the updated DTO or no result after deletion. All 188 Store Application unit tests and six Store Infrastructure integration tests passed. HTTP routing, Redis Cluster, and cross-instance L1 invalidation were outside this test run.
+
+---
+
+### Session 018 — Tenant-scoped tag invalidation
+
+**Issue:** #32
+
+The shared cache forwards optional tags and delegates logical invalidation to HybridCache. The test uses `CacheKey.ForTenantCollection` with the environment, module, schema version, tenant ID and group name. Product detail remains ID-based with exact-key invalidation.
+
+All 12 Catalog Infrastructure integration tests passed. Two cases verified that invalidating a group refreshed both entries and preserved another tenant's cached value for the same product ID. One used the original provider and the other read from standalone Redis with an empty L1. Physical key deletion, Redis Cluster and synchronization of existing L1 caches on other instances were outside this verification.
+
+---
+
+### Session 019 — Bounded TTL jitter
+
+**Issue:** #32
+
+The shared HybridCache adapter uses the existing `Caching:JitterPercentage` setting. Startup validation accepts 0 through 20 inclusive. The default 10 reduces both TTLs by the same random fraction up to 10% without modifying the module policy. Set the value to 0 and restart to disable jitter.
+
+All 27 filtered API caching tests passed. The API test build reported MSB3277 for EF Core Relational 10.0.0 and 10.0.3. The standalone Redis test checked 16 distinct product keys for TTL spread within the 270–300 second range, allowing for elapsed time and rounding.
+
+The first Catalog integration run passed 12 of 13 tests. The cold-reader tag test returned a stale value once. Both tag cases and the jitter test passed on a focused rerun, then all 13 passed on a full rerun. The intermittent failure remains unexplained. No load test or Redis Cluster verification was performed.
+
+---
+
+### Session 020 — Cold-reader tag invalidation race
+
+**Issue:** #32
+
+HybridCache 10.1.0 compared a pending tag invalidation with the new reader's timestamp when the L2 payload arrived before the tag metadata. Upgraded Microsoft.Extensions.Caching.Hybrid to 10.11.1, which compares the stored entry's creation time. Restore packages and rebuild before running the API.
+
+The new regression test holds tag metadata until the payload is available. In an isolated comparison it returned the old value on 10.1.0 and passed on 10.11.1. The original Redis scenario also failed during repeated runs on 10.1.0. With 10.11.1 both the local and cold reader cases passed 50 iterations each against standalone Redis. The temporary repetition loop was removed. All 28 filtered API caching tests and 13 Catalog integration tests passed. This does not synchronize already populated L1 caches across instances.
+
+---
+
+### Session 021 — Negative caching deferred for #32
+
+On 2026-12-13 the developer decided to skip negative caching for the current admin queries. There is no measured database load from repeated missing-resource lookups to justify the extra TTL and invalidation logic. No negative caching was implemented or tested. The original GitHub acceptance criterion remains unmet and should be disclosed in the pull request.
+
+---
+
+### Session 022 — Initial product-detail baseline and verification
+
+**Issue #32, 2026-12-13.** The Release baseline uses one seeded simple product, PostgreSQL 16 and standalone Redis 8.2.11 in local Testcontainers. Each path uses 20 warm-up reads followed by 200 sequential samples in one DI scope. Each result matched the complete serialized DTO from the direct read. Assertions, cache preparation and comparison serialization are outside the timer.
+
+| Path | Mean (µs) | p50 (µs) | p95 (µs) | SELECTs for 200 reads |
+| --- | ---: | ---: | ---: | ---: |
+| Direct PostgreSQL read service | 7094.55 | 6321.10 | 10780.80 | 1000 |
+| Product query handler, Redis L2 | 1189.66 | 1169.40 | 1654.90 | 0 |
+| Product query handler, memory L1 | 16.15 | 15.30 | 18.50 | 0 |
+
+The EF Core split query issued five SELECTs per direct read. The test evicts the local entry before each Redis read, then deletes the isolated Redis key before measuring L1. The product policy uses 30 seconds locally and 5 minutes in Redis with up to 10% jitter. These measurements exclude HTTP, concurrent traffic and production data. Read and write frequencies in production remain unknown. Timing values are observations, not pass thresholds.
+
+Reproduce from the repository root with Docker available.
+
+```sh
+dotnet test src/Modules/Catalog/tests/Catalog.Infrastructure.IntegrationTests -c Release --filter TestCategory=PerformanceBaseline --logger "console;verbosity=detailed"
+```
+
+The final incremental Release solution build completed with 0 errors and 20 warnings, including an EF Core Relational version conflict, nullable warnings and test analyzer findings. Catalog passed 20 application and 14 integration tests. Store passed 188 application, 200 domain and 6 integration tests. Order infrastructure passed 12 unit tests and Pricing infrastructure passed 6 integration tests. The API suite passed 220, skipped 21 and failed the 14 previously recorded storefront slug cases. The 28 filtered API caching tests all passed and are included in the 220.
+
+The tests cover cache hits, misses, expiration, key and tag invalidation, tenant separation, module key separation and bounded jitter. Negative caching remains deferred under Session 021. The original issue acceptance criteria are therefore only partially met.
+
 ---
 
 ## 9. Next Action
 
-The initial code review found that authenticated Catalog routes use the tenant GUID as their commerce `StoreId`, while the Store aggregate has a separately generated `Id`. Storefront slug lookups return both identities. Confirm the scope and visibility rules for each candidate representation before implementing key generation. Review Issue #31 and start Issue #32 when assigned. Verify the first cached Catalog read through the API and confirm its tenant scope and visibility rules.
+Review the #32 changes and disclose the deferred negative caching criterion and known storefront test failures before merging.
+
+### Store information dependency mapping
+
+The tenant-admin endpoint uses the signed-in tenant's GUID. Only `GetAdminStoreInfoQuery` caches the response. On a miss it delegates to `GetStoreByTenantIdQuery`, which also serves authentication, payment callbacks, and a super-admin lookup. The current response can include unpublished and pending stores.
+
+- `UpdateStoreProfile` changes branding, profile details, and storefront and authentication page media fields.
+- `ChangeStoreSlug` changes the slug.
+- `PublishStore` and `UnpublishStore` change publication.
+- `ActivateStore` changes status. `SuspendStore` and `ArchiveStore` change both status and publication.
+- `DeletePendingStore` removes a pending store, so it must invalidate any cached response after a successful delete.
+- `ProvisionStoreForTenant` creates an unpublished pending store. It must clear a cached miss if negative caching is enabled for this lookup.
+
+The subscription completion callback uses `ActivateStore` and `PublishStore` on success and `DeletePendingStore` on failure. The code review found no independent Store writer outside these command handlers. The media upload endpoint stores files and returns their URLs. Profile updates persist the URLs included in the response.
 
 ---
 

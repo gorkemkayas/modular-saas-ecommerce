@@ -1,5 +1,7 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
 using Catalog.Application.Exceptions;
+using Catalog.Application.Products.Caching;
 using Catalog.Domain.Repositories;
 using MediatR;
 
@@ -10,15 +12,21 @@ namespace Catalog.Application.Products.Commands.SetProductAttributes
         private readonly IProductRepository _productRepository;
         private readonly IAttributeDefinitionRepository _attributeDefinitionRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly ProductCacheKeys _productCacheKeys;
 
         public SetProductAttributesCommandHandler(
             IProductRepository productRepository,
             IAttributeDefinitionRepository attributeDefinitionRepository,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            ICacheService cacheService,
+            ProductCacheKeys productCacheKeys)
         {
             _productRepository = productRepository;
             _attributeDefinitionRepository = attributeDefinitionRepository;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _productCacheKeys = productCacheKeys;
         }
 
         public async Task Handle(SetProductAttributesCommand command, CancellationToken cancellationToken)
@@ -57,6 +65,9 @@ namespace Catalog.Application.Products.Commands.SetProductAttributes
                 product.SetProductAttributeValue(attributeValue.AttributeDefinitionId, attributeValue.Value);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            var key = _productCacheKeys.Detail(command.StoreId, command.ProductId);
+            await _cacheService.RemoveAsync(key, cancellationToken);
         }
     }
 }

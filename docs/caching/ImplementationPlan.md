@@ -368,7 +368,7 @@ Introduce practical L1 and L2 caching for selected Catalog and Store read operat
 | P03-T06 | Establish module-specific cache key and tag conventions. |
 | P03-T07 | Implement post-commit invalidation for relevant write operations. |
 | P03-T08 | Implement bounded TTL jitter. |
-| P03-T09 | Implement targeted negative caching with short expiration. |
+| P03-T09 | Deferred by decision on 2026-12-13. Short-lived negative caching remains unimplemented. |
 | P03-T10 | Validate cache hit, miss and expiration behavior. |
 | P03-T11 | Verify tenant and module isolation. |
 
@@ -398,7 +398,6 @@ Document the dependency mapping between writes and cached representations.
 - Cache policies and key conventions.
 - Key-based and tag-based invalidation.
 - TTL jitter.
-- Targeted negative caching.
 - Cache behavior integration tests.
 - Initial performance baseline.
 
@@ -411,12 +410,12 @@ Document the dependency mapping between writes and cached representations.
 - Cached and uncached results are equivalent under normal conditions.
 - Relevant writes invalidate affected cache entries.
 - Failed transactions do not trigger committed invalidation.
-- Negative cache entries expire and are invalidated when applicable.
 - Tenant isolation is verified.
 - Relevant integration tests pass.
 
 ## Out of Scope
 
+- Negative caching for Phase 03. The original GitHub acceptance criterion remains unmet. See section 9.2.
 - Cross-instance L1 synchronization.
 - Durable event-driven invalidation.
 - Distributed stampede protection.
@@ -1457,11 +1456,7 @@ Architecture.md references this thirteen-phase roadmap for the current GitHub is
 
 ### 9.2. Negative Caching
 
-Issue #32 explicitly includes negative caching.
-
-The initial architecture disables negative caching by default.
-
-Preserve the default-disabled policy and introduce explicitly approved, short-lived negative caching during Phase 03.
+The original GitHub Issue #32 requires short-lived caching of missing resources. On 2026-12-13 the team deferred this requirement for Phase 03. No measurements currently justify the additional expiration and creation-invalidation logic. Keep negative caching disabled and disclose the unmet criterion in the pull request. Reconsider it if repeated lookups for missing resources cause measurable database load.
 
 ### 9.3. Redlock
 

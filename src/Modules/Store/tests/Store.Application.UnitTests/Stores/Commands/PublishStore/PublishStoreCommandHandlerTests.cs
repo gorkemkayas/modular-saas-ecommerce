@@ -1,4 +1,6 @@
-﻿using System;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using Store.Application.Stores.Caching;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -29,7 +31,11 @@ namespace Store.Application.Stores.Commands.PublishStore.UnitTests
             var mockUnitOfWork = new Mock<IUnitOfWork>();
 
             // Act
-            var handler = new PublishStoreCommandHandler(mockRepository.Object, mockUnitOfWork.Object);
+            var handler = new PublishStoreCommandHandler(
+                mockRepository.Object,
+                mockUnitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -64,7 +70,11 @@ namespace Store.Application.Stores.Commands.PublishStore.UnitTests
                 .Setup(u => u.SaveChangesAsync(cancellationToken))
                 .ReturnsAsync(1);
 
-            var handler = new PublishStoreCommandHandler(mockRepository.Object, mockUnitOfWork.Object);
+            var handler = new PublishStoreCommandHandler(
+                mockRepository.Object,
+                mockUnitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Act
             await handler.Handle(command, cancellationToken);
@@ -105,7 +115,11 @@ namespace Store.Application.Stores.Commands.PublishStore.UnitTests
                 .Setup(u => u.SaveChangesAsync(cancellationToken))
                 .ReturnsAsync(1);
 
-            var handler = new PublishStoreCommandHandler(mockRepository.Object, mockUnitOfWork.Object);
+            var handler = new PublishStoreCommandHandler(
+                mockRepository.Object,
+                mockUnitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Act
             await handler.Handle(command, cancellationToken);
@@ -144,7 +158,11 @@ namespace Store.Application.Stores.Commands.PublishStore.UnitTests
                 .Setup(u => u.SaveChangesAsync(cancellationToken))
                 .ReturnsAsync(1);
 
-            var handler = new PublishStoreCommandHandler(mockRepository.Object, mockUnitOfWork.Object);
+            var handler = new PublishStoreCommandHandler(
+                mockRepository.Object,
+                mockUnitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Act
             await handler.Handle(command, cancellationToken);

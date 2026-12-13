@@ -1,4 +1,6 @@
-﻿using System;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using Store.Application.Stores.Caching;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -20,7 +22,11 @@ namespace Store.Application.Stores.Commands.UnpublishStore.UnitTests
             var repository = new Mock<IStoreRepository>();
             var unitOfWork = new Mock<IUnitOfWork>();
 
-            var handler = new UnpublishStoreCommandHandler(repository.Object, unitOfWork.Object);
+            var handler = new UnpublishStoreCommandHandler(
+                repository.Object,
+                unitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             Assert.IsNotNull(handler);
         }
@@ -36,7 +42,11 @@ namespace Store.Application.Stores.Commands.UnpublishStore.UnitTests
             repository.Setup(r => r.GetByTenantIdAsync(tenantId, cancellationToken)).ReturnsAsync((Store.Domain.Stores.Store?)null);
 
             var unitOfWork = new Mock<IUnitOfWork>();
-            var handler = new UnpublishStoreCommandHandler(repository.Object, unitOfWork.Object);
+            var handler = new UnpublishStoreCommandHandler(
+                repository.Object,
+                unitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             try
             {
@@ -69,7 +79,11 @@ namespace Store.Application.Stores.Commands.UnpublishStore.UnitTests
             var unitOfWork = new Mock<IUnitOfWork>();
             unitOfWork.Setup(u => u.SaveChangesAsync(cancellationToken)).ReturnsAsync(1);
 
-            var handler = new UnpublishStoreCommandHandler(repository.Object, unitOfWork.Object);
+            var handler = new UnpublishStoreCommandHandler(
+                repository.Object,
+                unitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             await handler.Handle(command, cancellationToken);
 
@@ -93,7 +107,11 @@ namespace Store.Application.Stores.Commands.UnpublishStore.UnitTests
             var unitOfWork = new Mock<IUnitOfWork>();
             unitOfWork.Setup(u => u.SaveChangesAsync(cts.Token)).ReturnsAsync(1);
 
-            var handler = new UnpublishStoreCommandHandler(repository.Object, unitOfWork.Object);
+            var handler = new UnpublishStoreCommandHandler(
+                repository.Object,
+                unitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             await handler.Handle(command, cts.Token);
 

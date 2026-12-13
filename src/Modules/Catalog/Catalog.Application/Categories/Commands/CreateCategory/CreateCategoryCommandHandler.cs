@@ -1,4 +1,6 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
+using Catalog.Application.Categories.Caching;
 using Catalog.Application.Exceptions;
 using Catalog.Application.Products;
 using Catalog.Domain.Entities;
@@ -15,17 +17,23 @@ namespace Catalog.Application.Categories.Commands.CreateCategory
         private readonly ICategoryRepository _categoryRepository;
         private readonly ISubscriptionModuleApi _subscriptionModuleApi;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly CategoryCacheKeys _categoryCacheKeys;
         private readonly ILogger<CreateCategoryCommandHandler> _logger;
 
         public CreateCategoryCommandHandler(
             ICategoryRepository categoryRepository,
             ISubscriptionModuleApi subscriptionModuleApi,
             IUnitOfWork unitOfWork,
-            ILogger<CreateCategoryCommandHandler> logger)
+            ILogger<CreateCategoryCommandHandler> logger,
+            ICacheService cacheService,
+            CategoryCacheKeys categoryCacheKeys)
         {
             _categoryRepository = categoryRepository;
             _subscriptionModuleApi = subscriptionModuleApi;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _categoryCacheKeys = categoryCacheKeys;
             _logger = logger;
         }
 
@@ -66,6 +74,9 @@ namespace Catalog.Application.Categories.Commands.CreateCategory
 
             await _categoryRepository.AddAsync(category, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            var key = _categoryCacheKeys.Tree(command.StoreId);
+            await _cacheService.RemoveAsync(key, cancellationToken);
 
             _logger.LogInformation(
                 "Catalog category created | CategoryId: {CategoryId} | StoreId: {StoreId}",

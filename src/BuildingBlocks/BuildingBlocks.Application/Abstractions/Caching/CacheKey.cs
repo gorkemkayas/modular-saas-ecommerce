@@ -1,9 +1,8 @@
 namespace BuildingBlocks.Application.Abstractions.Caching;
 
-public static class CacheKey
+public sealed class CacheKey(string environment)
 {
-    public static string ForTenantResource(
-        string environment,
+    public string ForTenantResource(
         string module,
         int schemaVersion,
         Guid tenantId,
@@ -12,5 +11,15 @@ public static class CacheKey
     {
         return FormattableString.Invariant(
             $"ecommerce:{environment}:{module}:v{schemaVersion}:tenant:{tenantId:D}:{resource}:{resourceId:D}");
+    }
+
+    public string ForTenantCollection(
+        string module,
+        int schemaVersion,
+        Guid tenantId,
+        string resource)
+    {
+        return FormattableString.Invariant(
+            $"ecommerce:{environment}:{module}:v{schemaVersion}:tenant:{tenantId:D}:{resource}");
     }
 }

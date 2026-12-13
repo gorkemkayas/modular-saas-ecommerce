@@ -1,6 +1,8 @@
-﻿using MediatR;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using MediatR;
 using Microsoft.Extensions.Logging;
 using Store.Application.Abstractions;
+using Store.Application.Stores.Caching;
 using Store.Application.Exceptions;
 using Store.Domain.Stores;
 using Store.Domain.ValueObjects;
@@ -11,12 +13,21 @@ namespace Store.Application.Stores.Commands.ArchiveStore
     {
         private readonly IStoreRepository _storeRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly StoreCacheKeys _cacheKeys;
         private readonly ILogger<ArchiveStoreCommandHandler> _logger;
 
-        public ArchiveStoreCommandHandler(IStoreRepository storeRepository, IUnitOfWork unitOfWork, ILogger<ArchiveStoreCommandHandler> logger)
+        public ArchiveStoreCommandHandler(
+            IStoreRepository storeRepository,
+            IUnitOfWork unitOfWork,
+            ILogger<ArchiveStoreCommandHandler> logger,
+            ICacheService cacheService,
+            StoreCacheKeys cacheKeys)
         {
             _storeRepository = storeRepository;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _cacheKeys = cacheKeys;
             _logger = logger;
         }
 
@@ -28,6 +39,8 @@ namespace Store.Application.Stores.Commands.ArchiveStore
 
             store.Archive();
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            await _cacheService.RemoveAsync(_cacheKeys.AdminStoreInfo(command.TenantId), cancellationToken);
 
             _logger.LogInformation(
                 "Store provisioned successfully | StoreId: {StoreId} | TenantId: {TenantId} | Name: {StoreName} | Slug: {Slug}",

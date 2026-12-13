@@ -1,7 +1,11 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
 using Catalog.Application.Abstractions.Integrations;
 using Catalog.Application.Abstractions.Queries;
+using Catalog.Application.Caching;
+using Catalog.Application.Categories.Caching;
 using Catalog.Application.Contracts;
+using Catalog.Application.Products.Caching;
 using Catalog.Contracts;
 using Catalog.Domain.Repositories;
 using Catalog.Infrastructure.Integrations.Pricing;
@@ -33,6 +37,41 @@ namespace Catalog.Infrastructure.DependencyInjection
                     throw new InvalidOperationException("Catalog module connection string is missing.");
 
                 options.UseNpgsql(dbOptions.ConnectionString);
+            });
+
+            services.AddSingleton<ProductCacheKeys>();
+            services.AddSingleton<CategoryCacheKeys>();
+
+            services.AddOptions<ProductDetailCacheOptions>()
+                .Bind(configuration.GetSection(ProductDetailCacheOptions.SectionName))
+                .Validate(
+                    options => options.LocalExpiration > TimeSpan.Zero &&
+                               options.DistributedExpiration > TimeSpan.Zero,
+                    $"{ProductDetailCacheOptions.SectionName} requires positive LocalExpiration and DistributedExpiration values.")
+                .Validate(
+                    options => options.LocalExpiration <= options.DistributedExpiration,
+                    $"{ProductDetailCacheOptions.SectionName}:LocalExpiration must not exceed DistributedExpiration.")
+                .ValidateOnStart();
+
+            services.AddOptions<CategoryTreeCacheOptions>()
+                .Bind(configuration.GetSection(CategoryTreeCacheOptions.SectionName))
+                .Validate(
+                    options => options.LocalExpiration > TimeSpan.Zero &&
+                               options.DistributedExpiration > TimeSpan.Zero,
+                    $"{CategoryTreeCacheOptions.SectionName} requires positive expiration values.")
+                .Validate(
+                    options => options.LocalExpiration <= options.DistributedExpiration,
+                    $"{CategoryTreeCacheOptions.SectionName}:LocalExpiration must not exceed DistributedExpiration.")
+                .ValidateOnStart();
+
+            services.AddSingleton(sp =>
+            {
+                var productDetail = sp.GetRequiredService<IOptions<ProductDetailCacheOptions>>().Value;
+                var categoryTree = sp.GetRequiredService<IOptions<CategoryTreeCacheOptions>>().Value;
+
+                return new CatalogCachePolicies(
+                    ProductDetail: new CachePolicy(productDetail.LocalExpiration, productDetail.DistributedExpiration),
+                    CategoryTree: new CachePolicy(categoryTree.LocalExpiration, categoryTree.DistributedExpiration));
             });
 
             services.AddScoped<IProductRepository, ProductRepository>();

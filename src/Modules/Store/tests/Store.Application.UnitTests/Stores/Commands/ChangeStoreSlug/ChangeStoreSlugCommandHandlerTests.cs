@@ -1,4 +1,6 @@
-﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using Store.Application.Stores.Caching;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Store.Application.Abstractions;
 using Store.Application.Stores.Commands.ChangeStoreSlug;
@@ -26,7 +28,9 @@ namespace Store.Application.Stores.Commands.ChangeStoreSlug.UnitTests
             // Act
             var handler = new ChangeStoreSlugCommandHandler(
                 storeRepositoryMock.Object,
-                unitOfWorkMock.Object);
+                unitOfWorkMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -45,7 +49,9 @@ namespace Store.Application.Stores.Commands.ChangeStoreSlug.UnitTests
             // Act & Assert
             var handler = new ChangeStoreSlugCommandHandler(
                 null!,
-                unitOfWorkMock.Object);
+                unitOfWorkMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             Assert.IsNotNull(handler);
         }
@@ -63,7 +69,9 @@ namespace Store.Application.Stores.Commands.ChangeStoreSlug.UnitTests
             // Act & Assert
             var handler = new ChangeStoreSlugCommandHandler(
                 storeRepositoryMock.Object,
-                null!);
+                null!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             Assert.IsNotNull(handler);
         }
@@ -76,7 +84,11 @@ namespace Store.Application.Stores.Commands.ChangeStoreSlug.UnitTests
         public void Constructor_BothParametersNull_DoesNotThrow()
         {
             // Act & Assert
-            var handler = new ChangeStoreSlugCommandHandler(null!, null!);
+            var handler = new ChangeStoreSlugCommandHandler(
+                null!,
+                null!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             Assert.IsNotNull(handler);
         }
