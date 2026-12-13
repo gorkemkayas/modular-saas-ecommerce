@@ -1,4 +1,6 @@
-﻿using System;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using Store.Application.Stores.Caching;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -46,7 +48,9 @@ namespace Store.Application.Stores.Commands.SuspendStore.UnitTests
 
             SuspendStoreCommandHandler handler = new SuspendStoreCommandHandler(
                 storeRepositoryMock.Object,
-                unitOfWorkMock.Object);
+                unitOfWorkMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Act
             await handler.Handle(command, cancellationToken);
@@ -92,7 +96,9 @@ namespace Store.Application.Stores.Commands.SuspendStore.UnitTests
 
             SuspendStoreCommandHandler handler = new SuspendStoreCommandHandler(
                 storeRepositoryMock.Object,
-                unitOfWorkMock.Object);
+                unitOfWorkMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Act
             await handler.Handle(command, cancellationToken);
@@ -137,7 +143,9 @@ namespace Store.Application.Stores.Commands.SuspendStore.UnitTests
 
             SuspendStoreCommandHandler handler = new SuspendStoreCommandHandler(
                 storeRepositoryMock.Object,
-                unitOfWorkMock.Object);
+                unitOfWorkMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Act
             await handler.Handle(command, cancellationToken);
@@ -164,7 +172,9 @@ namespace Store.Application.Stores.Commands.SuspendStore.UnitTests
             // Act
             var handler = new SuspendStoreCommandHandler(
                 mockStoreRepository.Object,
-                mockUnitOfWork.Object);
+                mockUnitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -184,7 +194,9 @@ namespace Store.Application.Stores.Commands.SuspendStore.UnitTests
             // Act
             var handler = new SuspendStoreCommandHandler(
                 null!,
-                mockUnitOfWork.Object);
+                mockUnitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -204,7 +216,9 @@ namespace Store.Application.Stores.Commands.SuspendStore.UnitTests
             // Act
             var handler = new SuspendStoreCommandHandler(
                 mockStoreRepository.Object,
-                null!);
+                null!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -219,7 +233,11 @@ namespace Store.Application.Stores.Commands.SuspendStore.UnitTests
         public void Constructor_WithAllNullParameters_DoesNotThrow()
         {
             // Arrange & Act
-            var handler = new SuspendStoreCommandHandler(null!, null!);
+            var handler = new SuspendStoreCommandHandler(
+                null!,
+                null!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);

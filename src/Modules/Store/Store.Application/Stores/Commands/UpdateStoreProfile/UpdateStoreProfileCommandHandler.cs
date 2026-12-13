@@ -1,5 +1,7 @@
-﻿using MediatR;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using MediatR;
 using Store.Application.Abstractions;
+using Store.Application.Stores.Caching;
 using Store.Application.Exceptions;
 using Store.Domain.Stores;
 using Subscription.Contracts;
@@ -11,14 +13,20 @@ namespace Store.Application.Stores.Commands.UpdateStoreProfile
         private readonly IStoreRepository _storeRepository;
         private readonly ISubscriptionModuleApi? _subscriptionModuleApi;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly StoreCacheKeys _cacheKeys;
 
         public UpdateStoreProfileCommandHandler(
             IStoreRepository storeRepository,
             IUnitOfWork unitOfWork,
+            ICacheService cacheService,
+            StoreCacheKeys cacheKeys,
             ISubscriptionModuleApi? subscriptionModuleApi = null)
         {
             _storeRepository = storeRepository;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _cacheKeys = cacheKeys;
             _subscriptionModuleApi = subscriptionModuleApi;
         }
 
@@ -55,6 +63,8 @@ namespace Store.Application.Stores.Commands.UpdateStoreProfile
                 command.LoginPageImageUrl,
                 command.RegisterPageImageUrl);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            await _cacheService.RemoveAsync(_cacheKeys.AdminStoreInfo(command.TenantId), cancellationToken);
         }
     }
 }

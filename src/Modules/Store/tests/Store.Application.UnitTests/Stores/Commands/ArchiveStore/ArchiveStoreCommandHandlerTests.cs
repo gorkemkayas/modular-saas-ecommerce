@@ -1,4 +1,6 @@
-﻿using MediatR;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using Store.Application.Stores.Caching;
+using MediatR;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Store.Application.Abstractions;
@@ -31,7 +33,9 @@ namespace Store.Application.Stores.Commands.ArchiveStore.UnitTests
             var handler = new ArchiveStoreCommandHandler(
                 storeRepositoryMock.Object,
                 unitOfWorkMock.Object,
-                loggerMock.Object);
+                loggerMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -54,7 +58,9 @@ namespace Store.Application.Stores.Commands.ArchiveStore.UnitTests
             var handler = new ArchiveStoreCommandHandler(
                 storeRepository!,
                 unitOfWorkMock.Object,
-                loggerMock.Object);
+                loggerMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -77,7 +83,9 @@ namespace Store.Application.Stores.Commands.ArchiveStore.UnitTests
             var handler = new ArchiveStoreCommandHandler(
                 storeRepositoryMock.Object,
                 unitOfWork!,
-                loggerMock.Object);
+                loggerMock.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -100,7 +108,9 @@ namespace Store.Application.Stores.Commands.ArchiveStore.UnitTests
             var handler = new ArchiveStoreCommandHandler(
                 storeRepositoryMock.Object,
                 unitOfWorkMock.Object,
-                logger!);
+                logger!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -123,7 +133,9 @@ namespace Store.Application.Stores.Commands.ArchiveStore.UnitTests
             var handler = new ArchiveStoreCommandHandler(
                 storeRepository!,
                 unitOfWork!,
-                logger!);
+                logger!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);

@@ -13,6 +13,7 @@ using Serilog;
 using Subscription.Infrastructure.DependencyInjection;
 using System.Text.Json.Serialization;
 using System.Data;
+using BuildingBlocks.Application.Abstractions.Caching;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
@@ -88,6 +89,7 @@ try
     builder.Services.AddJwtAuthentication(builder.Configuration);
     builder.Services.AddRequestContexts();
     builder.Services.AddCachingInfrastructure(builder.Configuration);
+    builder.Services.AddSingleton(new CacheKey(builder.Environment.EnvironmentName));
     builder.Services.AddAuthServiceIntegration(builder.Configuration);
     builder.Services.AddMediaStorage(builder.Configuration);
     builder.Services.AddRabbitMqMessaging(builder.Configuration);

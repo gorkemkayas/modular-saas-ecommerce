@@ -28,7 +28,7 @@ namespace ECommerce.API.Extensions.UnitTests
         {
             // Arrange
             var services = new ServiceCollection();
-            var mockConfiguration = new Mock<IConfiguration>();
+            var mockConfiguration = CreateConfigurationMock();
             var mockConfigSection = new Mock<IConfigurationSection>();
 
             mockConfiguration
@@ -51,7 +51,7 @@ namespace ECommerce.API.Extensions.UnitTests
         {
             // Arrange
             var serviceCollection = new ServiceCollection();
-            var mockConfiguration = new Mock<IConfiguration>();
+            var mockConfiguration = CreateConfigurationMock();
             var mockConfigSection = new Mock<IConfigurationSection>();
 
             mockConfiguration
@@ -74,7 +74,7 @@ namespace ECommerce.API.Extensions.UnitTests
         {
             // Arrange
             var serviceCollection = new ServiceCollection();
-            var mockConfiguration = new Mock<IConfiguration>();
+            var mockConfiguration = CreateConfigurationMock();
             var mockConfigSection = new Mock<IConfigurationSection>();
 
             mockConfiguration
@@ -100,7 +100,7 @@ namespace ECommerce.API.Extensions.UnitTests
         {
             // Arrange
             var serviceCollection = new ServiceCollection();
-            var mockConfiguration = new Mock<IConfiguration>();
+            var mockConfiguration = CreateConfigurationMock();
             var mockConfigSection = new Mock<IConfigurationSection>();
 
             serviceCollection.Configure<StoreDatabaseOptions>(options =>
@@ -130,7 +130,7 @@ namespace ECommerce.API.Extensions.UnitTests
         {
             // Arrange
             var serviceCollection = new ServiceCollection();
-            var mockConfiguration = new Mock<IConfiguration>();
+            var mockConfiguration = CreateConfigurationMock();
             var mockConfigSection = new Mock<IConfigurationSection>();
 
             serviceCollection.Configure<StoreDatabaseOptions>(options =>
@@ -161,7 +161,7 @@ namespace ECommerce.API.Extensions.UnitTests
         {
             // Arrange
             var serviceCollection = new ServiceCollection();
-            var mockConfiguration = new Mock<IConfiguration>();
+            var mockConfiguration = CreateConfigurationMock();
             var mockConfigSection = new Mock<IConfigurationSection>();
 
             serviceCollection.Configure<StoreDatabaseOptions>(options =>
@@ -193,7 +193,7 @@ namespace ECommerce.API.Extensions.UnitTests
         {
             // Arrange
             var serviceCollection = new ServiceCollection();
-            var mockConfiguration = new Mock<IConfiguration>();
+            var mockConfiguration = CreateConfigurationMock();
             var mockConfigSection = new Mock<IConfigurationSection>();
 
             serviceCollection.Configure<StoreDatabaseOptions>(options =>
@@ -217,5 +217,13 @@ namespace ECommerce.API.Extensions.UnitTests
             // Assert
             Assert.AreSame(dbContext, unitOfWork, "IUnitOfWork and StoreDbContext should resolve to the same instance within a scope");
         }
+        private static Mock<IConfiguration> CreateConfigurationMock()
+        {
+            var configuration = new Mock<IConfiguration>();
+            configuration.Setup(c => c.GetSection(AdminStoreInfoCacheOptions.SectionName))
+                .Returns(Mock.Of<IConfigurationSection>());
+            return configuration;
+        }
+
     }
 }

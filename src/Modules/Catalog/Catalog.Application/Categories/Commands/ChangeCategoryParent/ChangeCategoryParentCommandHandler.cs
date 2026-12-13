@@ -1,4 +1,6 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
+using Catalog.Application.Categories.Caching;
 using Catalog.Application.Exceptions;
 using Catalog.Domain.Repositories;
 using MediatR;
@@ -9,11 +11,19 @@ namespace Catalog.Application.Categories.Commands.ChangeCategoryParent
     {
         private readonly ICategoryRepository _categoryRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly CategoryCacheKeys _categoryCacheKeys;
 
-        public ChangeCategoryParentCommandHandler(ICategoryRepository categoryRepository, IUnitOfWork unitOfWork)
+        public ChangeCategoryParentCommandHandler(
+            ICategoryRepository categoryRepository,
+            IUnitOfWork unitOfWork,
+            ICacheService cacheService,
+            CategoryCacheKeys categoryCacheKeys)
         {
             _categoryRepository = categoryRepository;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _categoryCacheKeys = categoryCacheKeys;
         }
 
         public async Task Handle(ChangeCategoryParentCommand command, CancellationToken cancellationToken)
@@ -40,6 +50,9 @@ namespace Catalog.Application.Categories.Commands.ChangeCategoryParent
             category.ChangeParent(command.ParentCategoryId);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            var key = _categoryCacheKeys.Tree(command.StoreId);
+            await _cacheService.RemoveAsync(key, cancellationToken);
         }
     }
 }

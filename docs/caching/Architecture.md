@@ -703,12 +703,13 @@ The following values are proposed starting points for development and measuremen
 - L1 expiration should generally be shorter than L2 expiration.
 - Prefer absolute expiration initially.
 - Do not use indefinite cache expiration for business representations.
-- Apply bounded TTL jitter where useful.
+- Set `Caching:JitterPercentage` to an integer from 0 to 20. The default is 10 and 0 disables jitter.
+- The shared cache samples one reduction per lookup and applies it to both configured TTLs when preparing entry options. The configured durations remain upper bounds and L1 stays at or below L2. Cache hits do not renew existing absolute expirations.
 - TTL does not replace invalidation.
 - Avoid extending stale data indefinitely.
 - Tune expiration values using observed behavior.
 
-Issue #32 includes targeted, short-lived negative caching for explicitly approved not-found use cases. Negative caching remains disabled by default for all other use cases. Verify ownership, creation invalidation, and cache penetration risks before enabling it for a selected response.
+Negative caching remains disabled. The team deferred it for Issue #32 because no measured workload currently justifies caching missing resources. Before enabling it for a future use case, verify ownership, short expiration, invalidation on creation, and cache penetration risks.
 
 Errors, timeouts, and unsuccessful database operations must not be cached as successful results.
 

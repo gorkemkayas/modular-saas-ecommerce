@@ -1,5 +1,7 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
 using Catalog.Application.Exceptions;
+using Catalog.Application.Products.Caching;
 using Catalog.Application.Products.Commands.AddVariant;
 using Catalog.Domain.Entities;
 using Catalog.Domain.Enums;
@@ -48,7 +50,9 @@ namespace Catalog.Application.UnitTests.Products.Commands.AddVariant
                 productRepository.Object,
                 attributeDefinitionRepository.Object,
                 Mock.Of<IUnitOfWork>(),
-                Mock.Of<ILogger<AddVariantCommandHandler>>());
+                Mock.Of<ILogger<AddVariantCommandHandler>>(),
+                Mock.Of<ICacheService>(),
+                new ProductCacheKeys(new CacheKey("test")));
 
             var command = new AddVariantCommand(
                 storeId,

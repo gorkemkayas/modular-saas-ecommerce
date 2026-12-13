@@ -1,4 +1,6 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
+using Catalog.Application.Categories.Caching;
 using Catalog.Application.Categories.Commands.ChangeCategoryParent;
 using Catalog.Application.Exceptions;
 using Catalog.Domain.Entities;
@@ -31,7 +33,9 @@ namespace Catalog.Application.UnitTests.Categories.Commands.ChangeCategoryParent
 
             var handler = new ChangeCategoryParentCommandHandler(
                 categoryRepository.Object,
-                Mock.Of<IUnitOfWork>());
+                Mock.Of<IUnitOfWork>(),
+                Mock.Of<ICacheService>(MockBehavior.Strict),
+                new CategoryCacheKeys(new CacheKey("test")));
 
             var command = new ChangeCategoryParentCommand(storeId, category.Id, proposedParentId);
 

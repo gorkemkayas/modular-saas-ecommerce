@@ -1,9 +1,12 @@
-﻿using ECommerce.API.ExceptionHandlers;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using ECommerce.API.ExceptionHandlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Store.Application.Abstractions;
+using Store.Application.Caching;
+using Store.Application.Stores.Caching;
 using Store.Contracts;
 using Store.Domain.Stores;
 using Store.Infrastructure.Integrations;
@@ -22,6 +25,29 @@ namespace ECommerce.API.Extensions
             services.AddExceptionHandler<StoreExceptionHandler>();
             services.Configure<StoreDatabaseOptions>(
                 configuration.GetSection(StoreDatabaseOptions.SectionName));
+
+            services.AddSingleton<StoreCacheKeys>();
+
+            services.AddOptions<AdminStoreInfoCacheOptions>()
+                .Bind(configuration.GetSection(AdminStoreInfoCacheOptions.SectionName))
+                .Validate(
+                    options => options.LocalExpiration > TimeSpan.Zero &&
+                               options.DistributedExpiration > TimeSpan.Zero,
+                    $"{AdminStoreInfoCacheOptions.SectionName} requires positive expiration values.")
+                .Validate(
+                    options => options.LocalExpiration <= options.DistributedExpiration,
+                    $"{AdminStoreInfoCacheOptions.SectionName}:LocalExpiration must not exceed DistributedExpiration.")
+                .ValidateOnStart();
+
+            services.AddSingleton(sp =>
+            {
+                var options = sp.GetRequiredService<IOptions<AdminStoreInfoCacheOptions>>().Value;
+
+                return new StoreCachePolicies(
+                    AdminStoreInfo: new CachePolicy(
+                        options.LocalExpiration,
+                        options.DistributedExpiration));
+            });
 
             services.AddDbContext<StoreDbContext>((sp, options) =>
             {

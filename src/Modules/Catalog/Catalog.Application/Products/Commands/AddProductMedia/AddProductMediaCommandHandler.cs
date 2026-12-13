@@ -1,5 +1,7 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
 using Catalog.Application.Exceptions;
+using Catalog.Application.Products.Caching;
 using Catalog.Application.Products;
 using Catalog.Domain.Repositories;
 using MediatR;
@@ -12,15 +14,21 @@ namespace Catalog.Application.Products.Commands.AddProductMedia
         private readonly IProductRepository _productRepository;
         private readonly ISubscriptionModuleApi _subscriptionModuleApi;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly ProductCacheKeys _productCacheKeys;
 
         public AddProductMediaCommandHandler(
             IProductRepository productRepository,
             ISubscriptionModuleApi subscriptionModuleApi,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            ICacheService cacheService,
+            ProductCacheKeys productCacheKeys)
         {
             _productRepository = productRepository;
             _subscriptionModuleApi = subscriptionModuleApi;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _productCacheKeys = productCacheKeys;
         }
 
         public async Task Handle(AddProductMediaCommand command, CancellationToken cancellationToken)
@@ -44,6 +52,9 @@ namespace Catalog.Application.Products.Commands.AddProductMedia
                 command.ProductVariantId);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            var key = _productCacheKeys.Detail(command.StoreId, command.ProductId);
+            await _cacheService.RemoveAsync(key, cancellationToken);
         }
     }
 }

@@ -1,4 +1,6 @@
-﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using BuildingBlocks.Application.Abstractions.Caching;
+using Store.Application.Stores.Caching;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Store.Application.Abstractions;
 using Store.Application.Stores.Commands.ActivateStore;
@@ -21,7 +23,11 @@ namespace Store.Application.Stores.Commands.ActivateStore.UnitTests
             var mockUnitOfWork = new Mock<IUnitOfWork>();
 
             // Act
-            var handler = new ActivateStoreCommandHandler(mockStoreRepository.Object, mockUnitOfWork.Object);
+            var handler = new ActivateStoreCommandHandler(
+                mockStoreRepository.Object,
+                mockUnitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -39,7 +45,11 @@ namespace Store.Application.Stores.Commands.ActivateStore.UnitTests
             var mockUnitOfWork = new Mock<IUnitOfWork>();
 
             // Act
-            var handler = new ActivateStoreCommandHandler(null!, mockUnitOfWork.Object);
+            var handler = new ActivateStoreCommandHandler(
+                null!,
+                mockUnitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -57,7 +67,11 @@ namespace Store.Application.Stores.Commands.ActivateStore.UnitTests
             var mockStoreRepository = new Mock<IStoreRepository>();
 
             // Act
-            var handler = new ActivateStoreCommandHandler(mockStoreRepository.Object, null!);
+            var handler = new ActivateStoreCommandHandler(
+                mockStoreRepository.Object,
+                null!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);
@@ -72,7 +86,11 @@ namespace Store.Application.Stores.Commands.ActivateStore.UnitTests
         public void Constructor_WithBothParametersNull_DoesNotThrow()
         {
             // Arrange & Act
-            var handler = new ActivateStoreCommandHandler(null!, null!);
+            var handler = new ActivateStoreCommandHandler(
+                null!,
+                null!,
+                Mock.Of<ICacheService>(),
+                new StoreCacheKeys(new CacheKey("test")));
 
             // Assert
             Assert.IsNotNull(handler);

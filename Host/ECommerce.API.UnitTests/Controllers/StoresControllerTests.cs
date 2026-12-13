@@ -14,7 +14,7 @@ using Store.Application.Stores.Commands.UnpublishStore;
 using Store.Application.Stores.Commands.UpdateStoreProfile;
 using Store.Application.Stores.Queries.CheckStoreSlugAvailability;
 using Store.Application.Stores.Queries.GetPublishedStorefrontBySlug;
-using Store.Application.Stores.Queries.GetStoreByTenantId;
+using Store.Application.Stores.Queries.GetAdminStoreInfo;
 using Store.Application.Stores.Queries.SuggestAvailableSlug;
 using System;
 using System.Threading;
@@ -41,7 +41,8 @@ namespace ECommerce.API.Controllers.UnitTests
             var mockSender = new Mock<ISender>();
             var mockTenantContext = new Mock<ITenantContext>();
             mockTenantContext.Setup(x => x.TenantIdAsGuid).Returns(tenantId);
-            mockSender.Setup(x => x.Send(It.IsAny<GetStoreByTenantIdQuery>(), It.IsAny<CancellationToken>())).ReturnsAsync((StoreDto? )null);
+            mockSender.Setup(x => x.Send(new GetAdminStoreInfoQuery(tenantId), CancellationToken.None))
+                .ReturnsAsync((StoreDto?)null);
             var controller = new StoresController(mockSender.Object, mockTenantContext.Object, Mock.Of<IProductMediaStorageService>());
             var cancellationToken = CancellationToken.None;
             // Act
@@ -49,6 +50,7 @@ namespace ECommerce.API.Controllers.UnitTests
             // Assert
             Assert.IsNotNull(result);
             Assert.IsInstanceOfType(result, typeof(NotFoundResult));
+            mockSender.Verify(x => x.Send(new GetAdminStoreInfoQuery(tenantId), cancellationToken), Times.Once);
         }
 
         /// <summary>

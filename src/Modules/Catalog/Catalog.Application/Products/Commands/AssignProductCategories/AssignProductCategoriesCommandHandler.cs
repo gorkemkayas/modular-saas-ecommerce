@@ -1,5 +1,7 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
 using Catalog.Application.Exceptions;
+using Catalog.Application.Products.Caching;
 using Catalog.Domain.Repositories;
 using MediatR;
 
@@ -10,15 +12,21 @@ namespace Catalog.Application.Products.Commands.AssignProductCategories
         private readonly IProductRepository _productRepository;
         private readonly ICategoryRepository _categoryRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICacheService _cacheService;
+        private readonly ProductCacheKeys _productCacheKeys;
 
         public AssignProductCategoriesCommandHandler(
             IProductRepository productRepository,
             ICategoryRepository categoryRepository,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            ICacheService cacheService,
+            ProductCacheKeys productCacheKeys)
         {
             _productRepository = productRepository;
             _categoryRepository = categoryRepository;
             _unitOfWork = unitOfWork;
+            _cacheService = cacheService;
+            _productCacheKeys = productCacheKeys;
         }
 
         public async Task Handle(AssignProductCategoriesCommand command, CancellationToken cancellationToken)
@@ -41,6 +49,9 @@ namespace Catalog.Application.Products.Commands.AssignProductCategories
             product.AssignCategories(categoryIds);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            var key = _productCacheKeys.Detail(command.StoreId, command.ProductId);
+            await _cacheService.RemoveAsync(key, cancellationToken);
         }
     }
 }

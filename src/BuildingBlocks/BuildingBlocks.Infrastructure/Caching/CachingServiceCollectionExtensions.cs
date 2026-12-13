@@ -17,6 +17,12 @@ public static class CachingServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddOptions<CacheJitterOptions>()
+            .Bind(configuration.GetSection(CacheJitterOptions.SectionName))
+            .Validate(options => options.JitterPercentage is >= 0 and <= 20,
+                "Caching:JitterPercentage must be between 0 and 20.")
+            .ValidateOnStart();
+
         services.AddOptions<RedisOptions>()
             .Bind(configuration.GetSection(RedisOptions.SectionName))
             .Validate(

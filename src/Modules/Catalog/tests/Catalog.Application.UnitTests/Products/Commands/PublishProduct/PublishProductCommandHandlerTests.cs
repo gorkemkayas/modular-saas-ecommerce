@@ -1,6 +1,8 @@
+using BuildingBlocks.Application.Abstractions.Caching;
 using Catalog.Application.Abstractions;
 using Catalog.Application.Abstractions.Integrations;
 using Catalog.Application.Exceptions;
+using Catalog.Application.Products.Caching;
 using Catalog.Application.Products.Commands.PublishProduct;
 using Catalog.Domain.Entities;
 using Catalog.Domain.Repositories;
@@ -38,7 +40,9 @@ namespace Catalog.Application.UnitTests.Products.Commands.PublishProduct
             var handler = new PublishProductCommandHandler(
                 productRepository.Object,
                 pricingChecker.Object,
-                unitOfWork.Object);
+                unitOfWork.Object,
+                Mock.Of<ICacheService>(),
+                new ProductCacheKeys(new CacheKey("test")));
 
             await handler.Handle(new PublishProductCommand(storeId, product.Id), CancellationToken.None);
 
@@ -68,7 +72,9 @@ namespace Catalog.Application.UnitTests.Products.Commands.PublishProduct
             var handler = new PublishProductCommandHandler(
                 productRepository.Object,
                 pricingChecker.Object,
-                Mock.Of<IUnitOfWork>());
+                Mock.Of<IUnitOfWork>(),
+                Mock.Of<ICacheService>(),
+                new ProductCacheKeys(new CacheKey("test")));
 
             await Assert.ThrowsExactlyAsync<ProductPricingRequiredException>(() =>
                 handler.Handle(new PublishProductCommand(storeId, product.Id), CancellationToken.None));

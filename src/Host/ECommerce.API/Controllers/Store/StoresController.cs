@@ -14,7 +14,7 @@ using Store.Application.Stores.Commands.PublishStore;
 using Store.Application.Stores.Commands.UnpublishStore;
 using Store.Application.Stores.Commands.UpdateStoreProfile;
 using Store.Application.Stores.Queries.CheckStoreSlugAvailability;
-using Store.Application.Stores.Queries.GetStoreByTenantId;
+using Store.Application.Stores.Queries.GetAdminStoreInfo;
 using Store.Application.Stores.Queries.SuggestAvailableSlug;
 using Store.Domain.Stores;
 using Subscription.Contracts;
@@ -49,7 +49,7 @@ namespace ECommerce.API.Controllers.Store
         public async Task<IActionResult> GetStore(CancellationToken cancellationToken)
         {
             var res = await _sender.Send(
-                new GetStoreByTenantIdQuery(_tenantContext.TenantIdAsGuid!.Value),
+                new GetAdminStoreInfoQuery(_tenantContext.TenantIdAsGuid!.Value),
                 cancellationToken);
 
             return res is not null ? Ok(res) : NotFound();
