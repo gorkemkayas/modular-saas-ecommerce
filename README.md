@@ -2,9 +2,9 @@
 
 # Modular SaaS E-Commerce
 
-**A multi-tenant commerce platform built around explicit business boundaries.**
+**A multi-tenant commerce platform with a storefront for customers and a dashboard for merchants.**
 
-ASP.NET Core backend · Next.js storefront and merchant dashboard · PostgreSQL · RabbitMQ
+ASP.NET Core · Next.js · PostgreSQL · RabbitMQ · HybridCache · Redis Cluster
 
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)
 ![Next.js](https://img.shields.io/badge/Next.js-16-111827?style=flat-square)
@@ -13,96 +13,73 @@ ASP.NET Core backend · Next.js storefront and merchant dashboard · PostgreSQL 
 ![Architecture](https://img.shields.io/badge/Architecture-Modular_Monolith-0F766E?style=flat-square)
 ![Status](https://img.shields.io/badge/Status-Active_Development-CA8A04?style=flat-square)
 
-[Architecture](#architecture) · [Modules](#business-modules) · [Messaging](#reliable-messaging) · [Run locally](#local-development) · [Tests](#testing) · [Documentation](#documentation)
+[Quick start](#quick-start) · [Modules](#business-modules) · [Architecture](#architecture) · [Messaging](#reliable-messaging) · [Caching](#caching) · [Local setup](#local-development) · [Tests](#testing) · [Guides](#documentation)
 
 <img src="docs/assets/platform-overview.svg" alt="Platform overview: storefront and merchant dashboard connect to an ASP.NET Core host with ten business modules, PostgreSQL, RabbitMQ, and external provider adapters." width="1200">
 
 </div>
 
-This repository contains a commerce backend and its web application. Merchants can
-configure stores, manage products and stock, process orders, and track payments and
-shipments. Customers can browse a store, check out, and manage their account.
+A merchant can configure a store, publish products, set prices and manage stock.
+Customers browse by store slug, check out and follow their orders through payment
+and delivery. The [Next.js application](frontend/app) serves both experiences.
 
-The backend runs as one application with ten business modules. Each module owns
-its domain model, use cases, persistence, and public contracts. Cross-module
-workflows currently combine synchronous module APIs with an implemented
-`OrderCancelled` event pipeline using a transactional Outbox and Inbox.
+The backend is a **modular monolith**. Ten business modules run in one
+[ASP.NET Core host](src/Host/ECommerce.API/Program.cs). Each owns its PostgreSQL
+data and EF Core migrations. Checkout uses direct module calls for decisions
+that need an immediate answer. RabbitMQ carries committed business events to
+other modules, including fulfillment updates, reservation releases and email.
 
-The project is under active development. The diagrams below distinguish existing
-capabilities, default runtime wiring, and the next planned work.
+## Quick start
 
-## At a glance
+Choose a starting point based on what you want to explore.
 
-| Platform | Architecture | Data ownership | Verification |
-| --- | --- | --- | --- |
-| Customer storefront + merchant dashboard | 10 business modules in one API host | 10 module DbContexts and separate database configuration | 25 backend test projects |
-| Next.js App Router + React | DDD, Clean Architecture, CQRS, MediatR | PostgreSQL; no shared cross-module DbContext | Domain, application, API, persistence, and broker tests |
-| Store-scoped commerce | Contracts for cross-module access | Order Outbox + Notification Inbox | PostgreSQL and RabbitMQ Testcontainers |
+| Goal | Start here | What you need |
+| --- | --- | --- |
+| Build and inspect the code | Commands below | .NET 10 SDK, Node.js 22 and npm |
+| Run the full test suite | [Testing](#testing) | .NET 10 SDK and Docker with Linux containers |
+| Run the API and web app on your machine | [Local development](#local-development) | PostgreSQL, RabbitMQ, EF Core tools and development settings |
+| Run the container workspace | [Workspace guide](docs/DevelopmentWorkspace.md) | Docker Compose, private settings and the API user secrets directory |
+| Trace a purchase in code | [Checkout and fulfillment](#checkout-and-fulfillment) | Start with the Order command handler |
 
-## Platform overview
-
-```mermaid
-flowchart TB
-    BUYER["Customer"]
-    MERCHANT["Store owner"]
-    WEB["Next.js web application<br/>Storefront + merchant dashboard"]
-    AUTH["External AuthService<br/>Identity and token issuance"]
-
-    subgraph BACKEND["ECommerce.API — one backend process"]
-        HOST["HTTP controllers<br/>JWT validation · request context · MediatR"]
-        COMMERCE["Commerce modules<br/>Catalog · Customer · Pricing · Order · Inventory"]
-        OPERATIONS["Operations modules<br/>Payment · Shipment · Notification"]
-        PLATFORM["Platform modules<br/>Store · Subscription"]
-        HOST --> COMMERCE
-        HOST --> OPERATIONS
-        HOST --> PLATFORM
-    end
-
-    DB[("PostgreSQL<br/>Module-owned databases")]
-    MQ["RabbitMQ<br/>Integration-event transport"]
-    PROVIDERS["Provider adapters<br/>Iyzico · Resend · Cloudinary"]
-
-    BUYER --> WEB
-    MERCHANT --> WEB
-    WEB -->|"API proxy / server requests"| HOST
-    WEB -->|"Store-owner onboarding"| AUTH
-    HOST -->|"Register / login / refresh"| AUTH
-    COMMERCE --> DB
-    OPERATIONS --> DB
-    PLATFORM --> DB
-    COMMERCE -.->|"Order event pipeline"| MQ
-    MQ -.->|"Notification consumer"| OPERATIONS
-    OPERATIONS -->|"Payments and email"| PROVIDERS
-    HOST -->|"Media uploads"| PROVIDERS
-
-    classDef client fill:#eff6ff,stroke:#2563eb,color:#172554
-    classDef module fill:#ecfdf5,stroke:#059669,color:#064e3b
-    classDef external fill:#fff7ed,stroke:#ea580c,color:#7c2d12
-    class BUYER,MERCHANT,WEB client
-    class COMMERCE,OPERATIONS,PLATFORM module
-    class AUTH,MQ,PROVIDERS external
+```sh
+git clone https://github.com/gorkemkayas/modular-saas-ecommerce.git
+cd modular-saas-ecommerce
+dotnet build ECommerce.slnx
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
-`AuthService` is an external dependency; its implementation is maintained outside
-this repository. PostgreSQL and RabbitMQ are infrastructure services. The business
-modules are deployed together inside `ECommerce.API`.
+The build does not require a running commerce database or identity server.
+**Sign-in and onboarding require a compatible AuthService** maintained in a
+separate repository. The [local identity profile](docs/DevelopmentWorkspace.md#local-identity-service)
+can build a sibling checkout. You can also connect to an existing service.
 
-## Product capabilities
+## Technology
 
-| Customer experience | Merchant operations |
+| Area | Stack |
 | --- | --- |
-| Storefronts addressed by store slug | Store setup, profile, branding, slug, and publication |
-| Product, category, brand, and variant browsing | Product variants, attributes, media, and catalog lifecycle |
-| Cart and checkout | Price lists, stock adjustments, reservations, and movement history |
-| Customer login, registration, and session refresh | Order, payment, and shipment management |
-| Addresses, preferences, and consent management | Shipping carriers, packages, and tracking events |
-| Order history, payment result, and shipment tracking | Notification templates, dispatch history, and subscription details |
+| API | C#, .NET 10, ASP.NET Core controllers, JWT, OpenAPI, Scalar, Serilog |
+| Application | Domain-driven design, Clean Architecture, CQRS and MediatR |
+| Persistence | EF Core, Npgsql and module-owned PostgreSQL databases |
+| Messaging | RabbitMQ, transactional Outbox and Inbox, .NET hosted services |
+| Caching | HybridCache, StackExchange.Redis and Redis Cluster |
+| Web | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4 and Radix UI |
+| Testing | MSTest, Moq, SQLite and Testcontainers |
 
-The frontend lives in [`frontend/`](frontend). It uses Next.js 16, React 19,
-TypeScript, Tailwind CSS 4, and Radix UI components. Browser API calls pass through
-Next.js route handlers, with cookie-based session handling and access-token
-forwarding. The cart is currently persisted in browser local storage; a backend
-Cart module is a future extension.
+## Product tour
+
+| Route | What to try |
+| --- | --- |
+| `/` and `/store-register` | Explore the platform and register a store owner |
+| `/{storeSlug}/admin` | Manage branding, catalog, pricing, inventory, orders, shipments and notifications |
+| `/{storeSlug}/products` | Browse products, categories, brands and variants |
+| `/{storeSlug}/cart` and `/{storeSlug}/checkout` | Review the browser-local cart and place an order |
+| `/{storeSlug}/account` | Manage addresses, preferences and consents, then review orders and shipments |
+
+A fresh installation has no complete demo storefront. To exercise checkout,
+set up a store, publish a product, configure its price and available stock,
+and enable a shipping carrier. Use a customer account with an address.
+Choose development providers before testing payment or email flows.
 
 ## Business modules
 
@@ -112,7 +89,7 @@ Cart module is a future extension.
 | [Catalog](src/Modules/Catalog) | Products and catalog organization | Simple/variant products, SKU and slug value objects, attributes, categories, brands, media |
 | [Customer](src/Modules/Customer) | Commerce customer profiles | Identity synchronization, addresses, preferences, consents, account lifecycle |
 | [Pricing](src/Modules/Pricing) | Price lists and price resolution | Product/variant prices, currency, compare-at prices, priorities, default lists |
-| [Order](src/Modules/Order) | Order truth and purchase snapshots | Placement, cancellation, totals, payment/fulfillment state, domain events, Outbox |
+| [Order](src/Modules/Order) | Order lifecycle and purchase snapshots | Placement, cancellation, totals, payment/fulfillment state, domain events, Outbox |
 | [Inventory](src/Modules/Inventory) | Stock availability and reservations | On-hand/reserved stock, reservation release/confirmation, stock movements, reorder thresholds |
 | [Payment](src/Modules/Payment) | Commerce payment lifecycle | Checkout, authorization, capture, cancellation, refunds, attempts, callbacks/webhooks |
 | [Shipment](src/Modules/Shipment) | Fulfillment and tracking | Carriers, shipment lines, packages, dispatch, delivery, exceptions, tracking history |
@@ -125,73 +102,63 @@ Feature definitions do not imply that every listed feature already has a user fl
 
 ## Architecture
 
-### Module and layer boundaries
-
-The API host is the composition root. Controllers delegate to application use
-cases; aggregates protect business invariants; Infrastructure implements
-repositories, queries, persistence, and provider adapters.
-
-The arrows below show code dependencies:
-
 ```mermaid
-flowchart TD
-    HOST["API / Host<br/>Controllers · DI · middleware"]
-    INFRA["Module.Infrastructure<br/>EF Core · repositories · adapters"]
-    APP["Module.Application<br/>Commands · queries · handlers · abstractions"]
-    DOMAIN["Module.Domain<br/>Aggregates · entities · value objects · rules"]
-    CONTRACTS["Module.Contracts<br/>Module API interfaces · DTOs · integration events"]
-    OTHER["Another module's integration adapter"]
-
-    HOST --> APP
-    HOST --> INFRA
-    INFRA --> APP
-    INFRA --> DOMAIN
-    APP --> DOMAIN
-    APP --> CONTRACTS
-    OTHER --> CONTRACTS
-
-    classDef core fill:#ecfdf5,stroke:#059669,color:#064e3b
-    classDef edge fill:#eff6ff,stroke:#2563eb,color:#172554
-    class DOMAIN,CONTRACTS core
-    class HOST,INFRA,OTHER edge
+flowchart LR
+    Browser[Customer or merchant] --> Web[Next.js]
+    Web -->|API proxy and server requests| Host
+    Web -->|Owner registration| Auth[External AuthService]
+    subgraph API[One ASP.NET Core process]
+        Host[Controllers and request context] -->|MediatR| Modules[Ten business modules]
+        Modules -->|Committed events| Outbox[Outbox workers]
+        Inbox[Consumers and Inbox workers] --> Modules
+    end
+    Host -->|Identity integration| Auth
+    Modules --> DB[(PostgreSQL per module)]
+    Modules --> Cache[HybridCache L1]
+    Cache -.-> Redis[(Optional Redis L2)]
+    Outbox --> MQ[RabbitMQ]
+    MQ --> Inbox
+    Modules --> Providers[Payment and email providers]
+    Host --> Media[Cloudinary]
 ```
 
-- Domain models keep business behavior independent of EF Core, HTTP, and RabbitMQ.
-- Commands and queries use separate handlers; read services provide query-focused projections.
-- Each module owns its DbContext, repository implementations, configurations, and migrations.
-- Integration adapters call other modules through their Contracts projects.
-- CQRS currently separates code responsibilities over module databases; it does not require separate read/write database servers.
+### Code boundaries
+
+| Layer | Responsibility | Example |
+| --- | --- | --- |
+| Host | HTTP endpoints, policies, middleware, dependency injection and error handling | [Controllers](src/Host/ECommerce.API/Controllers) |
+| Application | CQRS commands, queries, handlers and orchestration | [Order use cases](src/Modules/Order/Order.Application/Orders) |
+| Domain | Aggregate behavior, value objects, invariants and domain events | [Order aggregate](src/Modules/Order/Order.Domain/Entities/Order.cs) |
+| Infrastructure | EF Core, repositories, provider adapters and workers | [Order persistence](src/Modules/Order/Order.Infrastructure/Persistence) |
+| Contracts | Module APIs, DTOs and integration events exposed to other modules | [Order contracts](src/Modules/Order/Order.Contracts) |
+
+[BuildingBlocks](src/BuildingBlocks) contains reusable mechanisms such as request
+context, caching and messaging. Business rules stay in the owning modules.
+Commands and queries have separate handlers and can use the same module database.
 
 ### Tenant and store context
 
-Identity and commerce use related but distinct identifiers. JWT claims supply the
-authenticated user and tenant context. Store ownership resolves commerce
-operations to a `StoreId`, while public storefront routes resolve a store by slug.
+The Next.js [route handlers](frontend/app/api) forward requests and manage
+cookie-based sessions. The API validates JWT issuer, signature, lifetime and
+the `tenant-api` audience before populating the request context.
 
-```mermaid
-flowchart LR
-    ADMIN["Authenticated request"] --> JWT["Validate JWT"]
-    JWT --> CONTEXT["Scoped user + tenant context"]
-    CONTEXT --> STORE["Resolve store / ownership"]
-    STORE --> USECASE["Command or query<br/>with StoreId"]
+- **Tenant** — [TenantContext](src/BuildingBlocks/BuildingBlocks.Infrastructure/Tenancy/TenantContext.cs)
+  exposes an integer ID and its deterministic GUID representation.
+- **Store** — the Store aggregate has its own ID and a tenant association.
+  The admin store query looks up the store by tenant. Catalog management
+  controllers use the tenant-derived GUID as their store scope.
+- **Slug** — public routes use a human-readable address. A slug alone does
+  not establish store ownership or publication status.
 
-    PUBLIC["Public storefront request"] --> SLUG["Resolve published store by slug"]
-    SLUG --> USECASE
-    USECASE --> DATA[("Module data<br/>scoped to the resolved store")]
+The database boundary separates modules. Tenant isolation also depends on
+authorization and scoped reads and writes inside each module. See the
+[known storefront issue](#known-limitations) before exposing public routes.
 
-    classDef boundary fill:#fff7ed,stroke:#ea580c,color:#7c2d12
-    class JWT,STORE,SLUG boundary
-```
+### Checkout and fulfillment
 
-Separate databases provide **module isolation**. Tenant/store identifiers and
-ownership checks provide **tenant isolation within each module**. This is not a
-database-per-tenant deployment model.
-
-### Commerce workflow
-
-Order placement resolves customer/address, catalog, price, and carrier data
-through contracts and stores snapshots of the purchase context. Inventory is
-reserved before order persistence, with compensation if persistence fails.
+Follow [PlaceOrderCommandHandler](src/Modules/Order/Order.Application/Orders/Commands/PlaceOrder/PlaceOrderCommandHandler.cs)
+and [CapturePaymentCommandHandler](src/Modules/Payment/Payment.Application/Payments/Commands/CapturePayment/CapturePaymentCommandHandler.cs)
+to see where synchronous coordination ends.
 
 ```mermaid
 sequenceDiagram
@@ -209,7 +176,7 @@ sequenceDiagram
     Order->>Stock: Check availability and reserve stock
     Order->>Order: Persist order with snapshots
     alt Order persistence fails
-        Order->>Stock: Release reservation
+        Order->>Stock: Attempt reservation release
     else Order persisted
         Order-->>Buyer: Order created
         Buyer->>Payment: Start / complete payment
@@ -224,182 +191,94 @@ sequenceDiagram
     end
 ```
 
-These commerce integrations currently use in-process module APIs. They span
-independent module transactions; they are not one distributed database transaction.
-The event pipeline below is the first implemented path toward broader asynchronous
-integration.
+Order stores a snapshot of the purchase so later catalog and pricing changes
+do not rewrite the purchase history. Module transactions commit independently.
+If the order save fails after reservation, Order attempts a compensating release.
+Later cancellation of a committed order follows the durable event path below.
 
 ## Reliable messaging
 
-### Order cancellation to Notification
+| Producer | Consumer | What changes |
+| --- | --- | --- |
+| Order, Payment and Shipment | Notification | [Ten email outcomes](docs/CommerceMessagingRollout.md) cover order confirmation and cancellation, payment status and shipment status |
+| Shipment | Order | [Fulfillment events](docs/ShipmentOrderFulfillmentMessaging.md) update the order snapshot using per-order revisions |
+| Order | Inventory | [Reservation cancellation](docs/OrderInventoryReservationCancellation.md) releases reserved stock after cancellation passes the payment checks |
+
+Creating an unpaid order does not trigger a confirmation email. The first
+successful authorization or capture can trigger confirmation. On cancellation,
+Inventory and Notification consume separate events and can complete at different times.
 
 ```mermaid
-flowchart TD
-    CANCEL["Order.Cancel"]
-    EVENT["Domain event → application handler<br/>OrderCancelledIntegrationEvent"]
-
-    subgraph ORDER_TX["Order database transaction"]
-        ORDER[("Order state")]
-        OUTBOX[("OutboxMessages")]
-    end
-
-    WORKER["Order Outbox worker<br/>Claim batch → publish → update state"]
-    BROKER["ecommerce.events<br/>Topic exchange"]
-    QUEUE["Notification main queue"]
-    CONSUMER["Notification consumer<br/>Validate → create delivery scope"]
-
-    subgraph NOTIFICATION_DB["Notification database"]
-        INBOX[("InboxMessages<br/>Unique MessageId")]
-        PROCESSOR["Inbox worker<br/>Claim → resolve EventType handler"]
-        DISPATCH[("NotificationDispatch<br/>Rendered content or suppression")]
-        DELIVERY_QUEUE[("NotificationDispatchDeliveries<br/>Lease + frozen provider request")]
-        INBOX --> PROCESSOR --> DISPATCH
-        DISPATCH --> DELIVERY_QUEUE
-    end
-
-    SENDER["Dispatch worker<br/>Claim → prepare → send → persist outcome"]
-    PROVIDER["Email provider<br/>Stable idempotency key"]
-
-    CANCEL --> EVENT
-    EVENT --> ORDER
-    EVENT --> OUTBOX
-    OUTBOX --> WORKER --> BROKER --> QUEUE --> CONSUMER
-    CONSUMER -->|"Persist and commit before ACK"| INBOX
-    DELIVERY_QUEUE --> SENDER --> PROVIDER
-
-    classDef durable fill:#ecfdf5,stroke:#059669,color:#064e3b
-    class ORDER,OUTBOX,INBOX,DISPATCH,DELIVERY_QUEUE durable
+sequenceDiagram
+    participant O as Order
+    participant DB as Order database
+    participant W as Outbox worker
+    participant R as RabbitMQ
+    participant C as Notification consumer
+    participant N as Notification database
+    participant D as Dispatch worker
+    participant P as Email provider
+    O->>DB: Commit order change and Outbox records together
+    W->>DB: Claim committed records with a lease
+    W->>R: Publish order cancellation
+    R-->>W: Publisher confirmation
+    R->>C: Deliver event
+    C->>N: Commit Inbox receipt by MessageId
+    C-->>R: Acknowledge durable receipt
+    Note over N: Inbox worker commits dispatch, delivery work and processed state
+    D->>N: Claim queued delivery
+    D->>P: Send outside the database transaction
+    P-->>D: Return provider result
+    D->>N: Persist outcome and attempt history
 ```
 
-**Implemented guarantees and boundaries:**
+**What an acknowledgement means.** RabbitMQ can remove a delivery once the
+consumer has durably recorded it. The email may still be pending. The Inbox
+and dispatch workers own retries after that point.
 
-| Boundary | Behavior |
-| --- | --- |
-| Order → Outbox | Order changes and the serialized integration event are saved together |
-| Outbox → broker | Publisher confirmations, mandatory publishing, timeout, and persisted retry state |
-| Broker → Inbox | Validate and persist before ACK; duplicate `MessageId` returns an idempotent result |
-| Inbox → dispatch | Dispatch changes and Inbox `Processed` transition commit in one transaction |
-| Dispatch → email provider | Explicit delivery queue, stable provider request/idempotency key, persisted attempts and retry scheduling |
-| Worker ownership | PostgreSQL `FOR UPDATE SKIP LOCKED`, expiring leases, and ownership-checked updates |
-| Producer isolation | Payment/Shipment persist contact snapshots; no cross-module reads inside their save paths |
-| Refund safety | Stable operation keys, per-payment concurrency guard, failed refund attempts preserve payment state |
-| Delivery semantics | At-least-once delivery; duplicates are expected and handled through idempotency |
-| Processing concurrency | Current batches are processed sequentially; claim stores support multiple workers/instances |
+- Outbox workers use publisher confirmations and persisted retry state.
+  A crash after publication can cause redelivery. Consumers deduplicate by
+  message ID and apply business-specific idempotency checks.
+- Before durable receipt, transient failures use retry queues. Permanent
+  failures and exhausted retries go to a dead-letter queue.
+- PostgreSQL claims use expiring leases and ownership checks. Provider calls
+  use a stable request and idempotency key with a bounded deduplication window.
+  End-to-end delivery can produce duplicates.
 
-### Broker retries and dead letters
+See [broker topology and retries](docs/NotificationMessagingArchitecture.md)
+and [dispatch recovery](docs/NotificationDispatchDelivery.md) for failure scenarios.
 
-Transient failures before Inbox persistence are routed to staged retry queues.
-Permanent validation failures and exhausted retries are sent to the dead-letter
-queue.
+## Caching
 
-```mermaid
-flowchart LR
-    MAIN["Notification main queue"] --> CONSUMER["Consumer"]
-    CONSUMER -->|"Transient persistence failure"| RETRY["One Notification retry exchange<br/>Headers exchange"]
-    RETRY -->|"Attempt 1"| R1["5-second queue"]
-    RETRY -->|"Attempt 2"| R2["30-second queue"]
-    RETRY -->|"Attempt 3"| R3["2-minute queue"]
-    RETRY -->|"Attempt 4"| R4["10-minute queue"]
+PostgreSQL remains authoritative. Selected tenant-admin reads use
+[HybridCacheService](src/BuildingBlocks/BuildingBlocks.Infrastructure/Caching/HybridCacheService.cs)
+with in-process memory (L1) and optional Redis Cluster (L2).
 
-    R1 --> RETURN["TTL expires<br/>Default exchange → exact main queue"]
-    R2 --> RETURN
-    R3 --> RETURN
-    R4 --> RETURN
-    RETURN --> MAIN
+| Admin read | Cache scope | L1 | L2 |
+| --- | --- | ---: | ---: |
+| [Product details](src/Modules/Catalog/Catalog.Application/Products/Queries/GetProductById/GetProductByIdQueryHandler.cs) | Store and product | 30 s | 5 min |
+| [Category tree](src/Modules/Catalog/Catalog.Application/Categories/Queries/GetCategoryTree/GetCategoryTreeQueryHandler.cs) | Store | 1 min | 15 min |
+| [Store information](src/Modules/Store/Store.Application/Stores/Queries/GetAdminStoreInfo/GetAdminStoreInfoQueryHandler.cs) | Tenant | 30 s | 5 min |
 
-    CONSUMER -->|"Permanent failure / retries exhausted"| DLX["Dead-letter exchange"]
-    DLX --> DLQ["Dead-letter queue"]
+These are the [configured expiration limits](src/Host/ECommerce.API/appsettings.json).
+The default jitter shortens both lifetimes by the same random fraction, up to
+10%. [Keys](src/BuildingBlocks/BuildingBlocks.Application/Abstractions/Caching/CacheKey.cs)
+include the environment, module, schema version and scope.
 
-    classDef retry fill:#fff7ed,stroke:#ea580c,color:#7c2d12
-    classDef terminal fill:#fef2f2,stroke:#dc2626,color:#7f1d1d
-    class RETRY,R1,R2,R3,R4 retry
-    class DLX,DLQ terminal
-```
+**After a write**, affected handlers remove cached entries. With Redis enabled,
+the API also publishes key or tag invalidations over Redis Pub/Sub. The current
+[backplane](src/BuildingBlocks/BuildingBlocks.Infrastructure/Caching/RedisCacheBackplane.cs)
+implements publication. The [smoke test](scripts/CacheBackplaneSmoke) verifies
+receipt by independent subscribers. The API does not yet consume those messages
+to evict another replica's L1 entries. Pub/Sub has no durable replay, so a
+different replica may serve a cached value until expiration.
 
-TTL expiry routes the message only to the original consumer queue, avoiding a
-second broadcast to other modules. Retry headers preserve the original exchange,
-routing key, attempt number, and first failure time.
-
-Broker retry uses fixed configured TTL tiers. Inbox processing retries use
-database scheduling with exponential backoff and jitter. These handle different
-failure boundaries.
-
-### Connection and channel ownership
-
-```mermaid
-flowchart TB
-    PROVIDER["Singleton RabbitMqConnectionProvider"]
-    PUB["Publishing connection<br/>Created on first use"]
-    SUB["Consuming connection<br/>Created on first use"]
-    ORDER["Order publisher identity<br/>Own publish channel"]
-    FAILURE["Notification failure publisher identity<br/>Own retry / DLQ publish channel"]
-    CONSUMER["Notification consumer<br/>Own consume channel"]
-
-    PROVIDER --> PUB
-    PROVIDER --> SUB
-    PUB --> ORDER
-    PUB --> FAILURE
-    SUB --> CONSUMER
-
-    classDef connection fill:#eff6ff,stroke:#2563eb,color:#172554
-    classDef channel fill:#ecfdf5,stroke:#059669,color:#064e3b
-    class PUB,SUB connection
-    class ORDER,FAILURE,CONSUMER channel
-```
-
-Each closed generic publisher identity gets its own singleton publisher and
-channel. Publishing is serialized per publisher channel; publishing and consuming
-use separate connections. Failure publishing has its own channel rather than
-sharing the consumer channel.
-
-### Runtime status
-
-The commerce notification pipeline is wired into the API host and enabled in the
-checked-in development configuration:
-
-- `AddOrderModule(configuration)` registers Order infrastructure and its Outbox polling service.
-- Payment and Shipment also register independent Outbox stores/workers and module-specific publishers.
-- Notification `IntegrationEventConsumer.Enabled`, `InboxProcessor.Enabled`, and `DispatchProcessor.Enabled` are `true` in development. Their option-class defaults remain `false`; production activation is a separate deployment choice.
-- All ten existing commerce notification outcomes use Outbox/Inbox delivery: order confirmation/cancellation, four payment outcomes, and four shipment outcomes.
-- Shipment fulfillment changes update Order through a separate queue and Inbox, with order-wide revisions and optimistic concurrency.
-- Order cancellation releases Inventory reservations through its own queue and Inbox, with payment admission guards and atomic stock updates.
-- Price/context reads, inventory operations, payment gateway calls, and Payment business coordination remain synchronous.
-- The Inbox path creates a dispatch and a delivery queue row atomically. The dispatch worker sends outside the database transaction and persists the outcome with attempt history.
-
-Real PostgreSQL, RabbitMQ, and Resend verification covered successful cancellation
-delivery, permanent provider rejection, and duplicate event delivery without a
-second email. The recipient confirmed receipt. This exercised a domain-created
-test order; browser checkout and HTTP cancellation were not part of that run.
-The configured sender domain must be verified before normal email delivery;
-the live test used a temporary Resend test sender.
-
-See [Notification Messaging Architecture](docs/NotificationMessagingArchitecture.md)
-for the detailed delivery, ACK, retry, and processing diagrams.
-See [Notification Dispatch Delivery](docs/NotificationDispatchDelivery.md) for
-provider request snapshots, retry policy, and the bounded idempotency window.
-See [Phase 8 verification](docs/Phase8MessagingVerification.md) for the rollout
-checks, test commands, and remaining operational work.
-See [Commerce messaging rollout](docs/CommerceMessagingRollout.md) for all migrated
-outcomes, additive migrations, configuration, and the preserved synchronous calls.
-See [Shipment to Order fulfillment](docs/ShipmentOrderFulfillmentMessaging.md) for
-the complete event path, revision rules, consumer wiring and guide to adding an event.
-See [Order cancellation to Inventory](docs/OrderInventoryReservationCancellation.md)
-for reservation release, payment/cancellation safety, retries and deployment steps.
-
-## Technology
-
-| Area | Implementation |
-| --- | --- |
-| Backend | C#, .NET 10, ASP.NET Core controllers |
-| Use cases | MediatR, CQRS handlers, explicit mapping and validation |
-| Persistence | EF Core, Npgsql, PostgreSQL |
-| Messaging | RabbitMQ .NET client, transactional Outbox/Inbox, hosted services |
-| Web | Next.js 16, React 19, TypeScript, Tailwind CSS 4, Radix UI |
-| Identity | External AuthService, JWT validation, role-based policies, HTTP-only session cookies |
-| Payments | Mock commerce gateway and Iyzico adapter; Iyzico subscription checkout |
-| Email and media | Resend / mock email gateway, Cloudinary media storage |
-| Operations | Docker Compose, Nginx reverse proxy, Serilog, persistent Data Protection keys |
-| Tests | MSTest, Moq, SQLite-backed tests, PostgreSQL/RabbitMQ Testcontainers |
+**Configuration.** Local API runs use L1 by default. The Docker workspace
+enables Redis and starts six nodes. For other environments, supply
+`Caching:Redis:Enabled`, reachable `Caching:Redis:Endpoints` and
+`Caching:Redis:Password`. Cluster nodes advertise Docker service names.
+Run clients on the [cluster network](docs/caching/RedisCluster.md) or provide
+addresses reachable from the client.
 
 ## Repository layout
 
@@ -452,49 +331,52 @@ when using the files in [infra/docker/compose](infra/docker/compose).
 
 ## Local development
 
-### Prerequisites
+### Choose a runtime
 
-- .NET 10 SDK and the EF Core 10 CLI tool.
-- Node.js 22 and npm.
-- PostgreSQL 17, with credentials allowed to create the module databases.
-- Docker with Linux containers for RabbitMQ and Testcontainers integration tests.
-- A running, compatible external AuthService for registration, login, and tenant onboarding.
+| Setting | Native API and web | Docker workspace |
+| --- | --- | --- |
+| Start | Follow the steps below | Configure [private workspace settings](docs/DevelopmentWorkspace.md), then run `./scripts/workspace.sh` on Linux |
+| Web | `https://localhost:3000` | `http://localhost:3000` |
+| API | `https://localhost:7177` | `http://localhost:5241` |
+| Database and broker | Local PostgreSQL and RabbitMQ from `development.yml` | PostgreSQL 18 and RabbitMQ containers |
+| Cache | Memory by default | Memory and Redis Cluster |
+| Email | Development selects Resend. The steps below switch it to Mock | Mock provider with dispatch worker disabled |
 
-Commands below use PowerShell and run from the repository root unless stated
-otherwise.
+Choose one setup at a time. The API and web processes share host ports across
+these modes. Keep credentials in user secrets or private environment files.
+The [workspace guide](docs/DevelopmentWorkspace.md) covers Windows commands,
+hot reload, identity settings and existing volumes.
 
-### 1. Clone and restore
+### Native setup
+
+Start in the cloned repository with PowerShell, .NET 10, Node.js 22, npm,
+PostgreSQL 17 with `createdb` on your PATH, and Docker Compose. Use a local
+PostgreSQL role that can create databases.
 
 ```powershell
-git clone https://github.com/gorkemkayas/modular-saas-ecommerce.git
-cd modular-saas-ecommerce
 dotnet restore ECommerce.slnx
 dotnet dev-certs https --trust
+dotnet ef --version
 ```
 
-If `dotnet ef` is not installed:
+If the EF CLI is missing, install it with
+`dotnet tool install --global dotnet-ef --version "10.*"`.
 
-```powershell
-dotnet tool install --global dotnet-ef --version "10.*"
-```
-
-### 2. Start RabbitMQ
-
-For the Linux or Windows development workspace with the frontend, API, PostgreSQL,
-RabbitMQ and Redis Cluster in Docker, follow the [container workspace guide](docs/DevelopmentWorkspace.md).
+#### 1. Start RabbitMQ
 
 ```powershell
 docker compose --project-directory . -f infra/docker/compose/development.yml up -d
 ```
 
-The development Compose file starts RabbitMQ only. It exposes AMQP on `5672` and
-the management UI at `http://localhost:15672`. Its default local credentials are
-`ecommerce` / `ecommerce-dev`.
+This starts only RabbitMQ. The API connects on port 5672 and the management
+UI is at [localhost:15672](http://localhost:15672). Set the API's
+`Messaging:RabbitMq:Password` to match the local broker configuration.
+The example below uses the [development defaults](infra/docker/compose/development.yml).
 
-### 3. Configure databases and backend secrets
+#### 2. Configure the ten module databases and identity
 
-The host already has a `UserSecretsId`. Configure all ten module connections; an
-example naming convention matching the production template is shown below.
+Keep the same PowerShell session through the migration step. Replace the example
+values first. Skip `createdb` for databases that already exist.
 
 ```powershell
 $apiProject = "src/Host/ECommerce.API/ECommerce.API.csproj"
@@ -507,6 +389,7 @@ $databasePassword = "replace-with-your-local-postgres-password"
 foreach ($module in $moduleNames) {
     $databaseName = "ecommerce_$($module.ToLowerInvariant())"
     createdb --host=localhost --port=5432 --username=postgres $databaseName
+    if ($LASTEXITCODE -ne 0) { throw "Database creation failed for $module" }
     dotnet user-secrets set "Modules:$($module):Database:ConnectionString" "Host=localhost;Port=5432;Database=$databaseName;Username=postgres;Password=$databasePassword" --project $apiProject
 }
 
@@ -520,13 +403,9 @@ dotnet user-secrets set "Modules:Notification:Email:Provider" "Mock" --project $
 dotnet user-secrets set "Frontend:BaseUrl" "https://localhost:3000" --project $apiProject
 ```
 
-`createdb` prompts for the PostgreSQL password when required by your local
-authentication setup. Skip database creation for databases that already exist.
-Keep the same terminal open for the migration step below.
-
 The identity service must issue tokens with the configured issuer/signing secret
 and the `tenant-api` audience expected by the API. Configure the provider settings
-below only for the flows you want to exercise:
+for the flows you want to exercise.
 
 | Flow | Additional configuration |
 | --- | --- |
@@ -538,17 +417,18 @@ below only for the flows you want to exercise:
 The commerce payment gateway defaults to `Mock` in development. Subscription
 checkout uses the Iyzico subscription adapter and requires its own configuration.
 
-### 4. Apply module migrations
+#### 3. Apply migrations
 
 ```powershell
 foreach ($module in $moduleNames) {
     dotnet ef database update --project "src/Modules/$module/$module.Infrastructure" --startup-project $apiProject --context "$($module)DbContext" -- --environment Development
+    if ($LASTEXITCODE -ne 0) { throw "Migration failed for $module" }
 }
 ```
 
-Apply migrations explicitly for a fresh installation. Startup contains
-module-specific migration/seed behavior for Notification, Subscription, and
-development Order setup; it is not a universal migration runner for all modules.
+Apply migrations explicitly for a fresh installation. Startup handles selected
+schema and seed tasks for Notification, Subscription and development Order
+databases. Other modules still need their own migrations.
 
 For a targeted Order and Shipment migration, the optional
 [ShipmentMigrator](scripts/ShipmentMigrator) tool reads the API's appsettings
@@ -559,24 +439,33 @@ and development overrides. From the repository root, verify both targets
 Shipment second, in separate databases. A Shipment failure leaves committed
 Order migrations in place.
 
-### 5. Start the API
+#### 4. Start the API and check the host
 
 ```powershell
-dotnet run --project src/Host/ECommerce.API/ECommerce.API.csproj --launch-profile https
+dotnet run --project $apiProject --launch-profile https
 ```
 
-| Endpoint | Local address |
+Open [Scalar](https://localhost:7177/scalar/v1) or the
+[OpenAPI document](https://localhost:7177/openapi/v1.json) in Development.
+From another terminal, check the running API.
+
+```powershell
+Invoke-RestMethod https://localhost:7177/health/live
+Invoke-RestMethod https://localhost:7177/api/storefront/stores
+```
+
+| Endpoint | What it verifies |
 | --- | --- |
-| HTTPS API | `https://localhost:7177` |
-| HTTP API | `http://localhost:5241` |
-| Scalar API reference | `https://localhost:7177/scalar/v1` |
-| OpenAPI document | `https://localhost:7177/openapi/v1.json` |
+| `GET /health/live` | The process can serve HTTP. It skips dependency probes. |
+| `GET /health/redis` | Registered only with Redis enabled. A timed Redis ping can return a degraded result. |
+| `GET /api/storefront/stores` | Reads the public store list. A new installation may return an empty list. |
+| `GET /api/stores/me` | Authenticated tenant administrator's store information |
+| `GET /api/stores/me/categories/tree` | Tenant-scoped category tree |
+| `GET /api/stores/me/products/{productId}` | Tenant-scoped product details by GUID |
 
-Scalar and OpenAPI routes are enabled in the Development environment.
+#### 5. Start the web application
 
-### 6. Start the web application
-
-Create `frontend/.env.local`:
+Create `frontend/.env.local` with local values. Keep the AuthService API key server-side.
 
 ```dotenv
 NEXT_PUBLIC_API_BASE_URL=https://localhost:7177
@@ -586,166 +475,112 @@ AUTH_SERVICE_API_KEY=replace-with-your-auth-service-api-key
 AUTH_SERVICE_STORE_OWNER_REGISTER_PATH=/api/v1/tenants/register
 ```
 
-Then, in another terminal:
+From the repository root in another terminal, run the web development server.
 
 ```powershell
-cd frontend
-npm ci
-npm run dev
+npm --prefix frontend ci
+npm --prefix frontend run dev
 ```
 
-The development script uses HTTPS; open `https://localhost:3000` and trust the
+The development script uses HTTPS. Open `https://localhost:3000` and trust the
 development certificate as needed. The Next.js server must also trust the API
 certificate for server-side proxy requests.
 
-| Web route | Purpose |
-| --- | --- |
-| `/` | Platform landing page |
-| `/store-register` | Store-owner onboarding |
-| `/{storeSlug}` | Published storefront |
-| `/{storeSlug}/products` | Store catalog |
-| `/{storeSlug}/checkout` | Customer checkout |
-| `/{storeSlug}/account` | Customer account |
-| `/{storeSlug}/admin` | Store management |
+### Troubleshooting
 
-A fresh database does not contain a complete demo store/catalog/customer dataset.
-Use onboarding or the API to create the store and its commerce data.
+| Symptom | First check |
+| --- | --- |
+| API exits during startup | Check the host log, module connection strings, PostgreSQL permissions and applied migrations. |
+| Public store list is empty | Verify that a store exists and meets publication requirements. |
+| Sign-in fails | Check the AuthService URL, issuer, signing key and `tenant-api` audience on both sides. |
+| Redis hostnames do not resolve | Check the Docker network. The development nodes advertise internal names such as `redis-7000`. |
+| An event is acknowledged but email is pending | Inspect the Notification Inbox, dispatch worker switch and provider settings. The workspace disables dispatch. |
+| Next.js cannot reach the API | Check the server-side API base URL and local certificate trust. A container's localhost refers to that container. |
 
 ## Testing
 
-Tests are organized by module and layer. Integration suites use SQLite where
-appropriate, and real PostgreSQL/RabbitMQ containers for provider-specific
-persistence and broker behavior.
+The solution contains 19 unit test projects and six integration test projects.
+The latter include PostgreSQL, RabbitMQ and Redis scenarios. Start Docker
+before running the full suite. The container-based tests create isolated resources.
 
-```mermaid
-flowchart LR
-    DOMAIN["Domain tests<br/>Invariants and lifecycle transitions"]
-    APP["Application tests<br/>Use cases and mocked integrations"]
-    API["API tests<br/>Controllers and host behavior"]
-    INTEGRATION["Integration tests<br/>Persistence and messaging"]
-
-    DOMAIN --> APP --> API
-    APP --> INTEGRATION
-    INTEGRATION --> SQLITE[("SQLite")]
-    INTEGRATION --> PG[("PostgreSQL containers")]
-    INTEGRATION --> RABBIT["RabbitMQ containers"]
-
-    classDef suite fill:#eff6ff,stroke:#2563eb,color:#172554
-    class DOMAIN,APP,API,INTEGRATION suite
-```
-
-Build and run the backend suites from the repository root:
-
-```powershell
+```sh
 dotnet build ECommerce.slnx
-dotnet test ECommerce.slnx
+dotnet test ECommerce.slnx --no-build
 ```
 
-Docker must be running for the Testcontainers suites. These create isolated test
-infrastructure rather than using your development module databases.
+To work on one area, run a project directly.
 
-<details>
-<summary><strong>Run focused messaging and persistence suites</strong></summary>
-
-```powershell
-dotnet test src/BuildingBlocks/tests/BuildingBlocks.Messaging.RabbitMQ.IntegrationTests/BuildingBlocks.Messaging.RabbitMQ.IntegrationTests.csproj
-dotnet test src/Modules/Order/tests/Order.Infrastructure.IntegrationTests/Order.Infrastructure.IntegrationTests.csproj
-dotnet test src/Modules/Notification/tests/Notification.Infrastructure.IntegrationTests/Notification.Infrastructure.IntegrationTests.csproj
+```sh
+dotnet test src/Host/tests/ECommerce.API.UnitTests
+dotnet test src/Modules/Catalog/tests/Catalog.Infrastructure.IntegrationTests
+dotnet test src/BuildingBlocks/tests/BuildingBlocks.Messaging.RabbitMQ.IntegrationTests
 ```
 
-Covered scenarios include concurrent claims, expired leases, ownership checks,
-duplicate delivery, Inbox transactions, handler failures, retry TTL routing,
-metadata preservation, and dead-letter delivery.
+The [Redis Cluster reliability lab](docs/caching/RedisClusterReliability.md)
+exercises failover and slot movement on disposable infrastructure. For a
+smaller check, run `bash scripts/CacheBackplaneSmoke/run.sh` on Linux with
+Docker, Compose, OpenSSL and the .NET 10 SDK. It publishes one key and one tag
+invalidation and compares the messages received by two subscribers.
 
-</details>
+### Known limitations
 
-For the web production build:
-
-```powershell
-npm --prefix frontend run build
-```
+- **Storefront visibility** — the [controller](src/Host/ECommerce.API/Controllers/Store/StorefrontController.cs)
+  uses `GetStoreBySlugQuery` for the storefront detail route. The
+  [tests](src/Host/tests/ECommerce.API.UnitTests/Controllers/StorefrontControllerTests.cs)
+  expect `GetPublishedStoreFrontBySlugQuery`, which checks publication and
+  active status. Review this discrepancy before exposing the route publicly.
+- **Verification snapshot** — on the code shared by `master` at `1152739`
+  and `f4f0e98`, the solution built with zero warnings
+  and errors. Of 963 tests, 928 passed, 21 were skipped and the 14 storefront
+  tests above failed. All 170 integration tests passed. The Next.js production
+  build passed with TypeScript build errors ignored by the existing
+  [Next.js configuration](frontend/next.config.mjs).
+- **Operational scope** — these checks do not establish production readiness,
+  cross-replica L1 consistency or live payment and email delivery.
 
 ## Deployment
 
-The production Compose file defines PostgreSQL, RabbitMQ, the API, the frontend,
-and an optional Nginx service enabled with the `edge` profile.
+The [production stack](infra/docker/compose/production.yml) runs the API,
+Next.js, PostgreSQL 17 and RabbitMQ. Add the `edge` profile for the bundled
+HTTP-only Nginx proxy. Arrange TLS termination and external identity separately.
 
-```mermaid
-flowchart TB
-    INTERNET["Browser / public traffic"] --> EDGE["Reverse proxy / TLS termination"]
+1. Copy [the environment template](.env.production.example) to a private
+   `.env.production` file. Replace all placeholders and review provider and
+   messaging worker settings.
+2. Validate the rendered configuration without printing secrets.
+3. Provision the ten module databases and apply the migrations for the target
+   release before accepting traffic. The initialization script only creates
+   databases on a fresh PostgreSQL volume.
+4. Persist the Data Protection key ring so encrypted payment credentials
+   remain readable after a restart. Review backups and rollback procedures.
 
-    subgraph STACK["Docker deployment"]
-        WEB["ecommerce-frontend<br/>Next.js"]
-        API["ecommerce-api<br/>ASP.NET Core"]
-        PG[("ecommerce-db<br/>PostgreSQL")]
-        MQ["ecommerce-rabbitmq"]
-        KEYS[("Persistent Data Protection keys")]
-        EDGE --> WEB
-        EDGE --> API
-        WEB --> API
-        API --> PG
-        API --> MQ
-        API --> KEYS
-    end
+The example environment file omits six variables referenced by Compose.
+For Iyzico payments, configure `IYZICO_API_KEY` and `IYZICO_SECRET_KEY`.
+For subscription checkout, configure `SUBSCRIPTION_IYZICO_API_KEY`,
+`SUBSCRIPTION_IYZICO_SECRET_KEY`, `SUBSCRIPTION_IYZICO_BASE_URL` and
+`SUBSCRIPTION_IYZICO_CALLBACK_URL`. Compose substitutes empty strings for
+missing values even when configuration validation succeeds.
 
-    AUTH["External AuthService"]
-    PROVIDERS["Iyzico · Resend · Cloudinary"]
-    API --> AUTH
-    WEB --> AUTH
-    API --> PROVIDERS
+```sh
+docker compose --project-directory . --env-file .env.production -f infra/docker/compose/production.yml config --quiet
 ```
 
-Prepare environment values, module schemas, and the external identity service
-before starting the complete application stack:
-
-```powershell
-Copy-Item .env.production.example .env.production
-# Replace placeholders and set provider-specific values in .env.production.
-docker compose --project-directory . --env-file .env.production -f infra/docker/compose/production.yml config
-docker compose --project-directory . --env-file .env.production -f infra/docker/compose/production.yml up -d --build
-```
-
-Use `--profile edge` when you want the bundled Nginx container. Its configuration
-provides HTTP routing; HTTPS termination must be supplied by the deployment
-environment. PostgreSQL initialization creates the configured databases on a new
-data volume; it does not apply every module's EF migrations.
-
-Keep Data Protection keys persistent so stored payment-provider credentials
-remain decryptable after restarts. AuthService is not built or deployed by this
-Compose file.
-
-Detailed instructions: [Docker guide](docs/DockerProductionGuide.md) and
-[deployment runbook](docs/ProductionDeploymentRunbook.md). Some operational notes
-predate the RabbitMQ additions; the Compose files and current source define the
-active service configuration.
-
-## Development direction
-
-| Area | Current position | Next direction |
-| --- | --- | --- |
-| Commerce | Store, catalog, customer, pricing, orders, inventory, payments, and shipment workflows | Broader end-to-end validation and operational hardening |
-| Web application | Storefront, account, checkout, and merchant routes exist | Continue UX and integration refinement |
-| Messaging | Order, Payment, and Shipment notification outcomes use module-owned Outboxes and Notification Inbox | Phase 9 metrics, health checks, and centralized logs |
-| Notification delivery | All existing commerce notifications use queued delivery with request snapshots | Verify deployment sender domain and add read-only operational visibility |
-| Cross-module reliability | Contracts, explicit orchestration, compensation, and initial event pipeline | Expand event coverage and introduce process managers where workflows need them |
-| Product expansion | Ten current business modules | Consider Cart, Promotion, Return, and Review after the core flows mature |
+See the [Docker guide](docs/DockerProductionGuide.md) and
+[production runbook](docs/ProductionDeploymentRunbook.md) for startup and
+operations. Check the current Compose definitions when using older examples.
 
 ## Documentation
 
-| Document | Contents |
+| Topic | Guides |
 | --- | --- |
-| [Notification messaging architecture](docs/NotificationMessagingArchitecture.md) | Detailed consumer, Inbox, retry, ACK, DLQ, and handler diagrams |
-| [Notification dispatch delivery](docs/NotificationDispatchDelivery.md) | Dispatch worker, durable delivery queue, provider idempotency, retries, and crash recovery |
-| [Phase 8 verification](docs/Phase8MessagingVerification.md) | Host activation, regression coverage, real email verification, and rollout boundaries |
-| [Commerce messaging rollout](docs/CommerceMessagingRollout.md) | Application-wide notification event coverage, preserved synchronous calls, and migrations |
-| [Order module design](docs/OrderModuleDesign.md) | Order ownership, snapshots, and lifecycle |
-| [Pricing module design](docs/PricingModuleDesign.md) | Price lists and price-resolution design |
-| [Notification module design](docs/NotificationModuleDesign.md) | Original module design and links to its asynchronous evolution |
-| [Shipment module design](docs/ShipmentModuleDesign.md) | Fulfillment model, packages, and tracking |
-| [Docker production guide](docs/DockerProductionGuide.md) | Container setup and reverse proxy |
-| [Production deployment runbook](docs/ProductionDeploymentRunbook.md) | Identity integration, environment configuration, and deployment operations |
-| [Redis Cluster development setup](docs/caching/RedisCluster.md) | Six-node local cluster, initialization, inspection, and container networking |
+| Development | [Container workspace](docs/DevelopmentWorkspace.md) · [Redis Cluster](docs/caching/RedisCluster.md) |
+| Domain design | [Order](docs/OrderModuleDesign.md) · [Pricing](docs/PricingModuleDesign.md) · [Shipment](docs/ShipmentModuleDesign.md) · [Notification](docs/NotificationModuleDesign.md) |
+| Cross-module workflows | [Commerce events](docs/CommerceMessagingRollout.md) · [Shipment to Order](docs/ShipmentOrderFulfillmentMessaging.md) · [Order to Inventory](docs/OrderInventoryReservationCancellation.md) |
+| Delivery and recovery | [Messaging architecture](docs/NotificationMessagingArchitecture.md) · [Dispatch](docs/NotificationDispatchDelivery.md) · [Verification history](docs/Phase8MessagingVerification.md) |
+| Caching | [Architecture](docs/caching/Architecture.md) · [Implementation plan](docs/caching/ImplementationPlan.md) · [Progress](docs/caching/Progress.md) · [Cluster experiments](docs/caching/RedisClusterReliability.md) |
+| Operations | [Docker production guide](docs/DockerProductionGuide.md) · [Deployment runbook](docs/ProductionDeploymentRunbook.md) |
 
-Design notes record the project's evolution and may describe earlier stages.
-Use the current implementation and the runtime status above to distinguish
-completed behavior from planned work.
+Design documents include proposals and historical decisions. For current runtime
+behavior, start with the [composition root](src/Host/ECommerce.API/Program.cs),
+the [module registrations](src/Host/ECommerce.API/Extensions) and the
+[Compose files](infra/docker/compose).
