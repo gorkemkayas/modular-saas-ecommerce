@@ -28,7 +28,7 @@ namespace Store.Application.Stores.Queries.GetStoreByTenantId.UnitTests
 
             // Assert
             Assert.IsNotNull(handler);
-            Assert.IsInstanceOfType(handler, typeof(IRequestHandler<GetStoreByTenantIdQuery, StoreDto>));
+            Assert.IsInstanceOfType<IRequestHandler<GetStoreByTenantIdQuery, StoreDto?>>(handler);
         }
     }
 }

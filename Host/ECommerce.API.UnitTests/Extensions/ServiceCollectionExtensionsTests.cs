@@ -46,7 +46,7 @@ namespace ECommerce.API.Extensions.UnitTests
 
             // Assert
             Assert.IsNotNull(result, "Result should not be null.");
-            Assert.IsTrue(services.Count > 0, "Services collection should contain registered services.");
+            Assert.IsNotEmpty(services, "Services collection should contain registered services.");
         }
 
         /// <summary>
@@ -89,7 +89,7 @@ namespace ECommerce.API.Extensions.UnitTests
 
             // Assert
             Assert.IsNotNull(result, "Result should not be null.");
-            Assert.IsTrue(services.Count > initialCount, "Service collection should have more services after AddStoreModule.");
+            Assert.IsGreaterThan(initialCount, services.Count, "Service collection should have more services after AddStoreModule.");
         }
     }
 }

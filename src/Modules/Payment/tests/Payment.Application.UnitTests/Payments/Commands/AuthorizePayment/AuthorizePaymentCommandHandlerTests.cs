@@ -160,7 +160,6 @@ public sealed class AuthorizePaymentCommandHandlerTests
         var savedChanges = false;
         var orderSynced = false;
         var inventoryConfirmed = false;
-        var shipmentCreated = false;
 
         unitOfWork
             .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
@@ -193,7 +192,6 @@ public sealed class AuthorizePaymentCommandHandlerTests
                 Assert.IsTrue(savedChanges);
                 Assert.IsTrue(orderSynced);
                 Assert.IsTrue(inventoryConfirmed);
-                shipmentCreated = true;
             })
             .Returns(Task.CompletedTask);
 

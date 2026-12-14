@@ -36,7 +36,7 @@ public sealed class PaymentTests
 
         Assert.AreEqual(PaymentStatus.Refunded, payment.Status);
         Assert.AreEqual(100m, payment.RefundedAmount);
-        Assert.AreEqual(1, payment.Refunds.Count);
+        Assert.HasCount(1, payment.Refunds);
     }
 
     [TestMethod]

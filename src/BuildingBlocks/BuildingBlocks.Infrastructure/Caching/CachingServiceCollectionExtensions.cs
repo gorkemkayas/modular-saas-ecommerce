@@ -12,7 +12,8 @@ public static class CachingServiceCollectionExtensions
 {
     public static IServiceCollection AddCachingInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        string? backplaneEnvironmentName = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -81,6 +82,12 @@ public static class CachingServiceCollectionExtensions
             return ConnectionMultiplexer.Connect(redisConfiguration);
 
         });
+
+        if (backplaneEnvironmentName is not null)
+        {
+            services.AddSingleton(new CacheBackplaneContext(backplaneEnvironmentName));
+            services.AddSingleton<ICacheBackplane, RedisCacheBackplane>();
+        }
 
         services.AddStackExchangeRedisCache(_ => {});
 

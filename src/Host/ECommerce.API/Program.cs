@@ -88,7 +88,7 @@ try
     builder.Services.AddConfiguredDataProtection(builder.Configuration);
     builder.Services.AddJwtAuthentication(builder.Configuration);
     builder.Services.AddRequestContexts();
-    builder.Services.AddCachingInfrastructure(builder.Configuration);
+    builder.Services.AddCachingInfrastructure(builder.Configuration,builder.Environment.EnvironmentName);
     builder.Services.AddSingleton(new CacheKey(builder.Environment.EnvironmentName));
     builder.Services.AddAuthServiceIntegration(builder.Configuration);
     builder.Services.AddMediaStorage(builder.Configuration);

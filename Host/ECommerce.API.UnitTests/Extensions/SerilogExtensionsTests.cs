@@ -28,7 +28,7 @@ public class SerilogExtensionsTests
     public void CreateLogger_ValidConfiguration_ReturnsNonNullLogger()
     {
         // Arrange
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string>()).Build();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
         // Act
         var logger = configuration.CreateLogger();
         // Assert
@@ -59,7 +59,7 @@ public class SerilogExtensionsTests
     {
         // Arrange
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string>())
+            .AddInMemoryCollection(new Dictionary<string, string?>())
             .Build();
         // Act
         var logger = configuration.CreateLogger();
@@ -319,7 +319,7 @@ public class SerilogExtensionsTests
         // Arrange
         var mockServiceProvider = new Mock<IServiceProvider>();
         // Serilog's UseSerilogRequestLogging may request specific services
-        mockServiceProvider.Setup(sp => sp.GetService(It.IsAny<Type>())).Returns(null);
+        mockServiceProvider.Setup(sp => sp.GetService(It.IsAny<Type>())).Returns((object?)null);
         
         var mockApp = new Mock<IApplicationBuilder>();
         mockApp.SetupGet(a => a.ApplicationServices).Returns(mockServiceProvider.Object);

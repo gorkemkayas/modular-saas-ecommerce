@@ -307,8 +307,7 @@ namespace ECommerce.API.ExceptionHandlers.UnitTests
             }
             catch (OperationCanceledException)
             {
-                // This is acceptable behavior when cancellation is requested
-                Assert.IsTrue(true);
+                // The response write observed the requested cancellation.
             }
         }
 
@@ -346,7 +345,7 @@ namespace ECommerce.API.ExceptionHandlers.UnitTests
             userMock.Setup(u => u.FindFirst("sub")).Returns((Claim? )null);
             var jsonOptions = Microsoft.Extensions.Options.Options.Create(new Microsoft.AspNetCore.Http.Json.JsonOptions());
             serviceProviderMock.Setup(sp => sp.GetService(typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>))).Returns(jsonOptions);
-            serviceProviderMock.Setup(sp => sp.GetService(It.Is<Type>(t => t != typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)))).Returns(null);
+            serviceProviderMock.Setup(sp => sp.GetService(It.Is<Type>(t => t != typeof(Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>)))).Returns((object?)null);
             var responseStream = new MemoryStream();
             responseMock.SetupProperty(r => r.StatusCode);
             responseMock.SetupProperty(r => r.ContentType);

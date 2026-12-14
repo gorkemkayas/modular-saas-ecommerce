@@ -34,8 +34,8 @@ public sealed class CachingServiceCollectionExtensionsTests
             .Where(service => service.ServiceType == typeof(IConnectionMultiplexer))
             .ToArray();
 
-        Assert.AreEqual(redisEnabled ? 1 : 0, redisChecks.Length);
-        Assert.AreEqual(redisEnabled ? 1 : 0, redisConnections.Length);
+        Assert.HasCount(redisEnabled ? 1 : 0, redisChecks);
+        Assert.HasCount(redisEnabled ? 1 : 0, redisConnections);
 
         if (redisEnabled)
         {

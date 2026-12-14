@@ -62,7 +62,7 @@ namespace ECommerce.API.Extensions.UnitTests
             StoreModuleRegistration.AddStoreModule(serviceCollection, mockConfiguration.Object);
 
             // Assert
-            Assert.IsTrue(serviceCollection.Count > 0, "Services should be registered");
+            Assert.IsGreaterThan(0, serviceCollection.Count, "Services should be registered");
         }
 
         /// <summary>

@@ -6,9 +6,9 @@
 | --- | --- |
 | Initiative | Distributed Caching Infrastructure |
 | Overall Status | In Progress |
-| Current Phase | Phase 04 — Redis Cluster Failover and Resharding |
-| Current Issue | #33 |
-| Current Task | Development reliability verification complete and results ready for review |
+| Current Phase | Phase 05 — Distributed Cache Invalidation Backplane |
+| Current Issue | #34 |
+| Current Task | Key and tag notification delivery verified and ready for developer review |
 | Last Updated | 2026-12-14 |
 
 The distributed caching architecture and implementation plan have been prepared, reconciled with the thirteen-issue roadmap, and reviewed against the current repository.
@@ -47,7 +47,7 @@ Keep this document concise and relevant to the current implementation state.
 | 02 | [#31](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/31) | Shared Caching Infrastructure | Verified |
 | 03 | [#32](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32) | Multi-Level Caching | Unverified for the deferred criterion recorded in Session 021 |
 | 04 | [#33](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33) | Cluster Failover and Resharding | Verified |
-| 05 | [#34](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/34) | Redis Pub/Sub Backplane | Not Started |
+| 05 | [#34](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/34) | Redis Pub/Sub Backplane | Routing, stale L1 baseline, notification delivery, and the local key eviction candidate verified. Receiver-side tag eviction is deferred. |
 | 06 | [#35](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/35) | Backplane Reliability | Not Started |
 | 07 | [#36](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/36) | Distributed Locking | Not Started |
 | 08 | [#37](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/37) | Redlock | Not Started |
@@ -436,9 +436,61 @@ Both Release builds succeeded. The 28 filtered API caching unit tests and 14 Cat
 
 ---
 
+### Session 024 — Cross-instance Product Detail cache baseline
+
+**Issue:** #34, tasks P05-T01 through P05-T03
+
+The development Compose override started three API containers behind Nginx. The `/health/live` endpoint returned HTTP 200 from all three upstream addresses. In a separate routing check, `/health/redis` returned HTTP 200 twelve times, with four responses from each API.
+
+The stale L1 experiment reused the #33 lab's disposable PostgreSQL and six-node Redis Cluster setup. Three separate processes ran the same Release API build. The experiment addressed each process directly so that the write and subsequent reads had deterministic targets. It used one synthetic product and the existing authenticated Catalog GET and PUT endpoints. The configured Product Detail L1 TTL was 30 seconds with jitter disabled for the lab. An unauthenticated GET returned 401 and a different tenant received 404.
+
+| Observation | API A | API B | API C |
+| --- | --- | --- | --- |
+| Warmed product reads | v1 | v1 | v1 |
+| Reads after PUT on A, within 0.88 s of starting the warm-up | v2 | v1 | v1 |
+| At 30.82 s from the start of the warm-up | — | v2 | v2 |
+
+The PUT returned 204 and PostgreSQL held v2. The exact store-scoped Redis key was absent after the PUT and stayed absent while B and C returned v1, which isolates the stale values to their L1 caches. A's fresh read restored the Redis key. The disposable environment was removed after the experiment.
+
+`dotnet build src/Host/ECommerce.API -c Release` succeeded with zero warnings and errors. The two focused Catalog integration tests for read/update invalidation and L1/L2 expiration passed. Pub/Sub publication and remote eviction remain outside this baseline.
+
+---
+
+### Session 025 — HybridCache local invalidation investigation
+
+**Issue:** #34, task P05-T10
+
+Inspected the public API and the [source revision for HybridCache 10.11.1](https://github.com/dotnet/extensions/tree/4ce23635cd1397ca82f7bc4e1acaa5eb4a79fb53/src/Libraries/Microsoft.Extensions.Caching.Hybrid). There is no public HybridCache API to remove an entry from L1 only. Both removal operations affect shared Redis when it is configured. Key removal deletes the Redis key. Tag removal advances a shared invalidation timestamp and leaves payload bytes in place.
+
+An exploratory Release program used the repository's caching registration, three independent service providers, and an isolated Redis 8.2.11 container. All 13 assertions passed. The receiver's `IMemoryCache.Remove(key)` evicted the entry without changing the fresh Redis payload. The receiver subsequently read v2 while another provider retained v1 and a separate tenant's key remained unchanged. This relies on the default implementation using the registered `IMemoryCache` and the original string key. A compatibility test would be needed if adopted. Per-read L1 bypass retrieved fresh L2 data while leaving the stale L1 entry in place when both local reads and writes were disabled.
+
+Removing a tag string from `IMemoryCache` did not affect its entries. Evicting just a tagged payload could reload the old Redis payload when the receiver still had stale tag metadata. Calling `RemoveByTagAsync` again on the receiver rewrote the shared marker and invalidated a value created after the first invalidation. These results leave the receiver's tag strategy open.
+
+The investigation made no runtime changes. It did not evaluate in-flight factory races, remote delivery, or cluster behavior. The temporary Redis container was removed.
+
+---
+
+### Session 026 — Redis Cluster backplane delivery verification
+
+**Issue:** #34, tasks P05-T04 through P05-T09 and P05-T11
+
+The shared cache service publishes a versioned key or tag notification after successful HybridCache invalidation. Each notification carries one fully scoped target, a message ID, and the originating process ID. Redis publication is enabled when the host provides an environment name and Redis is enabled. A publication failure is logged without retrying a potentially completed publish.
+
+The smoke test uses the actual shared cache registration, one publisher process, and two independent test subscriber processes on a disposable six-node Redis Cluster. The publisher first populates two synthetic cache records, then calls `ICacheService.RemoveAsync` and `ICacheService.RemoveByTagAsync`. Both subscribers received the same two messages. The test verified the schema version, the exact scoped key and tag, distinct message IDs, and the publisher's origin ID. The script removed the disposable containers and network on exit.
+
+From the repository root, run the smoke test with the .NET 10 SDK, Docker Compose, and OpenSSL available.
+
+```bash
+bash scripts/CacheBackplaneSmoke/run.sh
+```
+
+The Release API build and all 28 focused API caching unit tests passed. The smoke test verifies propagation to test subscribers. It does not run three HTTP hosts or apply remote eviction. The previously verified three-API Nginx setup is recorded in Session 024. Automatic subscriber processing, reconnection, missed messages, and the receiving-side tag strategy remain follow-up work.
+
+---
+
 ## 9. Next Action
 
-Review the #33 reproducibility guide and measured availability limits.
+Review #34. After developer approval, continue with #35's subscriber lifecycle and remote key invalidation. Keep automatic tag eviction deferred until a safe strategy is selected.
 
 ### Store information dependency mapping
 
