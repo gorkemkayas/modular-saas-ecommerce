@@ -844,21 +844,19 @@ ecommerce:<environment>:cache:invalidation:v1
 
 A backplane message should contain only the metadata required for invalidation.
 
-Proposed fields:
+The version 1 notification carries a single target.
 
 | Field | Purpose |
 | --- | --- |
 | MessageId | Message identity |
 | SchemaVersion | Contract compatibility |
 | OriginInstanceId | Publishing application instance |
-| Module | Cache ownership |
-| Scope | Tenant or store scope |
-| ScopeId | Scoped identity |
-| InvalidationType | Key or tag |
-| Targets | Affected keys or tags |
-| OccurredAtUtc | Diagnostic timestamp |
+| Kind | Serialized as `key` or `tag` |
+| Target | The full cache key or tag, including the scope encoded by its owning module |
 
 Backplane messages must not contain cached business payloads or sensitive information.
+
+The API publishes after HybridCache invalidation succeeds. Publication failures are logged separately because the originating business write may already be committed. The publisher does not retry an uncertain publication.
 
 ### 15.4. Subscriber Implementation
 

@@ -1,0 +1,14 @@
+services:
+  ecommerce-api:
+    ports: !reset []
+    environment:
+      ArtifactsPath: /tmp/ecommerce-artifacts
+
+  ecommerce-load-balancer:
+    image: nginx:1.28-alpine
+    depends_on:
+      - ecommerce-api
+    ports:
+      - "127.0.0.1:5241:80"
+    volumes:
+      - ./infra/docker/nginx/backplane.conf:/etc/nginx/conf.d/default.conf:ro
