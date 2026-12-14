@@ -89,7 +89,7 @@ public sealed class CustomerTests
 
         customer.RemoveAddress(firstAddressId);
 
-        Assert.AreEqual(1, customer.Addresses.Count);
+        Assert.HasCount(1, customer.Addresses);
         Assert.IsTrue(customer.Addresses.Single().IsDefaultBilling);
     }
 }

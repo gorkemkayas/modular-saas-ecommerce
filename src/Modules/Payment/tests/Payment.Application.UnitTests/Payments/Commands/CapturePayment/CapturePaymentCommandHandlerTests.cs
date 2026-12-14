@@ -77,7 +77,6 @@ public sealed class CapturePaymentCommandHandlerTests
         var savedChanges = false;
         var orderSynced = false;
         var inventoryConfirmed = false;
-        var shipmentCreated = false;
 
         unitOfWork
             .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
@@ -110,7 +109,6 @@ public sealed class CapturePaymentCommandHandlerTests
                 Assert.IsTrue(savedChanges);
                 Assert.IsTrue(orderSynced);
                 Assert.IsTrue(inventoryConfirmed);
-                shipmentCreated = true;
             })
             .Returns(Task.CompletedTask);
 

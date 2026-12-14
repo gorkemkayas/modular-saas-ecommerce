@@ -135,7 +135,7 @@ namespace Store.Application.Exceptions.UnitTests
             // Assert
             Assert.AreEqual(Guid.Empty, exception.TenantId);
             Assert.IsNull(exception.StoreId);
-            Assert.IsTrue(exception.Message.Contains("00000000-0000-0000-0000-000000000000"));
+            Assert.Contains("00000000-0000-0000-0000-000000000000", exception.Message, StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -154,8 +154,8 @@ namespace Store.Application.Exceptions.UnitTests
             // Assert
             Assert.AreEqual(tenantId, exception.TenantId);
             Assert.IsNull(exception.StoreId);
-            Assert.IsTrue(exception.Message.Contains(tenantId.ToString()));
-            Assert.IsTrue(exception.Message.StartsWith("Unauthorized access to store for Tenant ID"));
+            Assert.Contains(tenantId.ToString(), exception.Message, StringComparison.Ordinal);
+            Assert.StartsWith("Unauthorized access to store for Tenant ID", exception.Message, StringComparison.CurrentCulture);
         }
     }
 }

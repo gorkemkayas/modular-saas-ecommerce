@@ -518,7 +518,9 @@ namespace ECommerce.API.Controllers.UnitTests
             Assert.IsNotNull(slugProperty);
             Assert.IsNotNull(isAvailableProperty);
             Assert.AreEqual(slug, slugProperty.GetValue(response));
-            Assert.AreEqual(true, isAvailableProperty.GetValue(response));
+            var isAvailable = isAvailableProperty.GetValue(response);
+            Assert.IsInstanceOfType<bool>(isAvailable);
+            Assert.IsTrue((bool)isAvailable);
             mockSender.Verify(s => s.Send(It.Is<CheckStoreSlugAvailabilityQuery>(q => q.Slug == slug), cancellationToken), Times.Once);
         }
 
@@ -550,7 +552,9 @@ namespace ECommerce.API.Controllers.UnitTests
             Assert.IsNotNull(slugProperty);
             Assert.IsNotNull(isAvailableProperty);
             Assert.AreEqual(slug, slugProperty.GetValue(response));
-            Assert.AreEqual(false, isAvailableProperty.GetValue(response));
+            var isAvailable = isAvailableProperty.GetValue(response);
+            Assert.IsInstanceOfType<bool>(isAvailable);
+            Assert.IsFalse((bool)isAvailable);
             mockSender.Verify(s => s.Send(It.Is<CheckStoreSlugAvailabilityQuery>(q => q.Slug == slug), cancellationToken), Times.Once);
         }
 
@@ -582,9 +586,10 @@ namespace ECommerce.API.Controllers.UnitTests
             Assert.IsNotNull(slugProperty);
             Assert.IsNotNull(isAvailableProperty);
             var slugValue = slugProperty.GetValue(response) as string;
-            var isAvailableValue = (bool)isAvailableProperty.GetValue(response);
             Assert.AreEqual(slug, slugValue);
-            Assert.AreEqual(true, isAvailableValue);
+            var isAvailable = isAvailableProperty.GetValue(response);
+            Assert.IsInstanceOfType<bool>(isAvailable);
+            Assert.IsTrue((bool)isAvailable);
             mockSender.Verify(s => s.Send(It.Is<CheckStoreSlugAvailabilityQuery>(q => q.Slug == slug), cancellationToken), Times.Once);
         }
 
@@ -614,7 +619,9 @@ namespace ECommerce.API.Controllers.UnitTests
             Assert.IsNotNull(slugProperty);
             Assert.IsNotNull(isAvailableProperty);
             Assert.AreEqual(slug, slugProperty.GetValue(okResult.Value));
-            Assert.AreEqual(false, isAvailableProperty.GetValue(okResult.Value));
+            var isAvailable = isAvailableProperty.GetValue(okResult.Value);
+            Assert.IsInstanceOfType<bool>(isAvailable);
+            Assert.IsFalse((bool)isAvailable);
             mockSender.Verify(s => s.Send(It.Is<CheckStoreSlugAvailabilityQuery>(q => q.Slug == slug), cancellationToken), Times.Once);
         }
 
@@ -646,7 +653,9 @@ namespace ECommerce.API.Controllers.UnitTests
             Assert.IsNotNull(slugProperty);
             Assert.IsNotNull(isAvailableProperty);
             Assert.AreEqual(slug, slugProperty.GetValue(response));
-            Assert.AreEqual(true, isAvailableProperty.GetValue(response));
+            var isAvailable = isAvailableProperty.GetValue(response);
+            Assert.IsInstanceOfType<bool>(isAvailable);
+            Assert.IsTrue((bool)isAvailable);
             mockSender.Verify(s => s.Send(It.Is<CheckStoreSlugAvailabilityQuery>(q => q.Slug == slug), cancellationToken), Times.Once);
         }
 
@@ -678,9 +687,10 @@ namespace ECommerce.API.Controllers.UnitTests
             Assert.IsNotNull(slugProperty);
             Assert.IsNotNull(isAvailableProperty);
             var actualSlug = slugProperty.GetValue(response) as string;
-            var actualIsAvailable = (bool)isAvailableProperty.GetValue(response);
             Assert.AreEqual(slug, actualSlug);
-            Assert.AreEqual(false, actualIsAvailable);
+            var isAvailable = isAvailableProperty.GetValue(response);
+            Assert.IsInstanceOfType<bool>(isAvailable);
+            Assert.IsFalse((bool)isAvailable);
             mockSender.Verify(s => s.Send(It.Is<CheckStoreSlugAvailabilityQuery>(q => q.Slug == slug), cancellationToken), Times.Once);
         }
 
