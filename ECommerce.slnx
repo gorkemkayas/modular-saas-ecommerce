@@ -11,8 +11,10 @@
     <Project Path="src/BuildingBlocks/tests/BuildingBlocks.Messaging.RabbitMQ.IntegrationTests/BuildingBlocks.Messaging.RabbitMQ.IntegrationTests.csproj" />
   </Folder>
   <Folder Name="/src/Host/">
-    <Project Path="Host/ECommerce.API.UnitTests/ECommerce.API.UnitTests.csproj" Id="cb31cd83-3abc-4251-b6d1-3f5ce50357b6" />
     <Project Path="src/Host/ECommerce.API/ECommerce.API.csproj" Id="8a3dc5dc-e78d-44a2-89bf-a9e8a3d3dac2" />
+  </Folder>
+  <Folder Name="/src/Host/tests/">
+    <Project Path="src/Host/tests/ECommerce.API.UnitTests/ECommerce.API.UnitTests.csproj" Id="cb31cd83-3abc-4251-b6d1-3f5ce50357b6" />
   </Folder>
   <Folder Name="/src/Modules/" />
   <Folder Name="/src/Modules/Catalog/">
