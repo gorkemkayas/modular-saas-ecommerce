@@ -21,6 +21,16 @@ mono_crash.*
 *.sln.iml
 *.DotSettings.user
 
+# Local .NET CLI state, test reports and temporary build outputs
+/.dotnet/
+/.dotnet-cli/
+/.dotnet-cli-home/
+/.codetesting/
+/.codex-temp/
+/.tmpbuild/
+/.tmp_kayas_response.html
+*.csproj.lscache
+
 # Build results
 [Dd]ebug/
 [Dd]ebugPublic/
@@ -371,7 +381,7 @@ MigrationBackup/
 FodyWeavers.xsd
 
 # Environment / Secrets
-.env.production
-.env.staging
-.env.local
-.env.*.local
+.env
+.env.*
+!.env.example
+!.env.*.example

@@ -20,7 +20,7 @@ The equivalent commands for detached startup with a separate watch process are
 shown below.
 
 ```bash
-dc=(docker compose --env-file "$HOME/.config/ECommerceDev/workspace.env" -f docker-compose.workspace.yml)
+dc=(docker compose --project-directory . --env-file "$HOME/.config/ECommerceDev/workspace.env" -f infra/docker/compose/workspace.yml)
 "${dc[@]}" config --quiet
 "${dc[@]}" up -d --build
 "${dc[@]}" watch --no-up ecommerce-frontend
@@ -39,11 +39,20 @@ name as the source. Preserve all six Redis data directories, RabbitMQ data
 and the API Data Protection key ring in addition to the module databases.
 Restore only into empty targets and retain the source backup.
 
+### Backplane override
+
+To validate the multi-replica configuration without starting services, use
+the same settings file and add the Nginx override after the workspace file:
+
+```bash
+"${dc[@]}" -f infra/docker/compose/backplane.yml config --quiet
+```
+
 ## Windows
 
 ```powershell
 $settings = Join-Path $env:LOCALAPPDATA 'ECommerceDev/workspace.env'
-$dc = @('compose', '--env-file', $settings, '-f', 'docker-compose.workspace.yml')
+$dc = @('compose', '--project-directory', '.', '--env-file', $settings, '-f', 'infra/docker/compose/workspace.yml')
 docker @dc config --quiet
 docker @dc up -d
 docker @dc logs -f ecommerce-api

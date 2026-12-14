@@ -9,8 +9,8 @@ ISSUE34_REDIS_PASSWORD=$(openssl rand -hex 24)
 cluster_started=false
 
 redis_compose() {
-  REDIS_PASSWORD="$ISSUE34_REDIS_PASSWORD" docker compose --project-name "$project" \
-    --file docker-compose.redis-cluster.yml --file docker-compose.redis-cluster.test.yml "$@"
+  REDIS_PASSWORD="$ISSUE34_REDIS_PASSWORD" docker compose --project-directory . --project-name "$project" \
+    --file infra/docker/compose/redis-cluster.yml --file infra/docker/compose/redis-cluster.test.yml "$@"
 }
 
 cleanup() {

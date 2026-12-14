@@ -414,7 +414,8 @@ for reservation release, payment/cancellation safety, retries and deployment ste
 │   │   ├── BuildingBlocks.Messaging.RabbitMQ/
 │   │   └── tests/
 │   ├── Host/
-│   │   └── ECommerce.API/              # Main backend composition root
+│   │   ├── ECommerce.API/              # Main backend composition root
+│   │   └── tests/ECommerce.API.UnitTests/
 │   └── Modules/
 │       ├── Catalog/   Customer/   Inventory/   Notification/   Order/
 │       ├── Payment/   Pricing/    Shipment/    Store/          Subscription/
@@ -424,15 +425,30 @@ for reservation release, payment/cancellation safety, retries and deployment ste
 │           ├── <Module>.Infrastructure/
 │           ├── <Module>.Contracts/
 │           └── tests/                  # Available for most modules
-├── Host/ECommerce.API.UnitTests/        # API-level tests
-├── frontend/                           # Storefront and merchant application
-├── infra/docker/                       # PostgreSQL initialization and Nginx
-├── scripts/                            # Development and tunnel helpers
+├── frontend/                           # Next.js application (npm)
+├── infra/docker/
+│   ├── compose/                        # Compose stacks and overrides
+│   ├── nginx/
+│   ├── postgres/
+│   └── redis/
+├── scripts/                            # Workspace, migration and verification tools
 ├── docs/                               # Architecture and deployment notes
-├── docker-compose.development.yml      # Local RabbitMQ
-├── docker-compose.production.yml       # Database, broker, API, web, optional edge
 └── ECommerce.slnx
 ```
+
+Run Compose commands from the repository root with `--project-directory .`.
+This keeps relative paths, build contexts and default project names stable
+when using the files in [infra/docker/compose](infra/docker/compose).
+
+| Compose file | Use |
+| --- | --- |
+| `development.yml` | Local RabbitMQ |
+| `production.yml` | Database, broker, API, frontend and optional edge proxy |
+| `workspace.yml` | [Development workspace](docs/DevelopmentWorkspace.md) with Redis Cluster |
+| `backplane.yml` | Workspace override for multiple API replicas behind Nginx |
+| `redis-cluster.yml` | [Standalone development cluster](docs/caching/RedisCluster.md) |
+| `redis-cluster.test.yml` | Disposable override for the standalone cluster |
+| `redis-app-network.yml` | Connect the production API stack to the external Redis development network |
 
 ## Local development
 
@@ -468,7 +484,7 @@ For the Linux or Windows development workspace with the frontend, API, PostgreSQ
 RabbitMQ and Redis Cluster in Docker, follow the [container workspace guide](docs/DevelopmentWorkspace.md).
 
 ```powershell
-docker compose -f docker-compose.development.yml up -d
+docker compose --project-directory . -f infra/docker/compose/development.yml up -d
 ```
 
 The development Compose file starts RabbitMQ only. It exposes AMQP on `5672` and
@@ -533,6 +549,15 @@ foreach ($module in $moduleNames) {
 Apply migrations explicitly for a fresh installation. Startup contains
 module-specific migration/seed behavior for Notification, Subscription, and
 development Order setup; it is not a universal migration runner for all modules.
+
+For a targeted Order and Shipment migration, the optional
+[ShipmentMigrator](scripts/ShipmentMigrator) tool reads the API's appsettings
+and development overrides. From the repository root, verify both targets
+(`Modules__Order__Database__ConnectionString` and
+`Modules__Shipment__Database__ConnectionString`) before running
+`dotnet run --project scripts/ShipmentMigrator`. It applies Order first and
+Shipment second, in separate databases. A Shipment failure leaves committed
+Order migrations in place.
 
 ### 5. Start the API
 
@@ -676,8 +701,8 @@ before starting the complete application stack:
 ```powershell
 Copy-Item .env.production.example .env.production
 # Replace placeholders and set provider-specific values in .env.production.
-docker compose --env-file .env.production -f docker-compose.production.yml config
-docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
+docker compose --project-directory . --env-file .env.production -f infra/docker/compose/production.yml config
+docker compose --project-directory . --env-file .env.production -f infra/docker/compose/production.yml up -d --build
 ```
 
 Use `--profile edge` when you want the bundled Nginx container. Its configuration

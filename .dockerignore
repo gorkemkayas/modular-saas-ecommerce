@@ -1,8 +1,14 @@
 .git
 .github
+.codetesting
 .codex-temp
+.dotnet
+.dotnet-cli
+.dotnet-cli-home
+.env
+.env.*
 .tmpbuild
-.tmp-shipment-migrator
+scripts/ShipmentMigrator
 .aspnet-data-protection
 Logs
 **/bin
@@ -14,6 +20,7 @@ Logs
 **/*.user
 **/*.suo
 **/*.tsbuildinfo
+**/*.csproj.lscache
 api-*.log
 cloudflared*.log
 ngrok*.log

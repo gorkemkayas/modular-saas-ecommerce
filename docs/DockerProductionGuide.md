@@ -6,7 +6,7 @@ Bu dokuman, bu repo icindeki `ECommerce.API` ve `frontend` uygulamalarini Docker
 
 - `src/Host/ECommerce.API/Dockerfile`
 - `frontend/Dockerfile`
-- `docker-compose.production.yml`
+- `infra/docker/compose/production.yml`
 - `.env.production.example`
 - `infra/docker/postgres/init-multiple-databases.sh`
 - `infra/docker/nginx/default.conf`
@@ -44,7 +44,7 @@ Copy-Item .env.production.example .env.production
 3. Container'lari build edip kaldir
 
 ```powershell
-docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
+docker compose --project-directory . --env-file .env.production -f infra/docker/compose/production.yml up -d --build
 ```
 
 Bu komut varsayilan olarak sadece su servisleri kaldirir:
@@ -58,15 +58,15 @@ Host seviyesinde zaten Nginx kullaniyorsan dogru komut budur.
 Container icindeki `nginx` servisini de kullanmak istersen:
 
 ```powershell
-docker compose --profile edge --env-file .env.production -f docker-compose.production.yml up -d --build
+docker compose --project-directory . --profile edge --env-file .env.production -f infra/docker/compose/production.yml up -d --build
 ```
 
 4. Loglari kontrol et
 
 ```powershell
-docker compose --env-file .env.production -f docker-compose.production.yml logs -f ecommerce-api
-docker compose --env-file .env.production -f docker-compose.production.yml logs -f ecommerce-frontend
-docker compose --env-file .env.production -f docker-compose.production.yml logs -f ecommerce-db
+docker compose --project-directory . --env-file .env.production -f infra/docker/compose/production.yml logs -f ecommerce-api
+docker compose --project-directory . --env-file .env.production -f infra/docker/compose/production.yml logs -f ecommerce-frontend
+docker compose --project-directory . --env-file .env.production -f infra/docker/compose/production.yml logs -f ecommerce-db
 ```
 
 ## Domain eslestirmesi

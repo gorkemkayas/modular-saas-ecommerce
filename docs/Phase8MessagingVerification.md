@@ -114,7 +114,7 @@ dotnet test src/Modules/Notification/tests/Notification.Domain.UnitTests/Notific
 dotnet test src/Modules/Notification/tests/Notification.Application.UnitTests/Notification.Application.UnitTests.csproj --no-build --no-restore
 dotnet test src/Modules/Notification/tests/Notification.Infrastructure.IntegrationTests/Notification.Infrastructure.IntegrationTests.csproj --no-build --no-restore
 dotnet test src/BuildingBlocks/tests/BuildingBlocks.Messaging.RabbitMQ.IntegrationTests/BuildingBlocks.Messaging.RabbitMQ.IntegrationTests.csproj --no-build --no-restore
-dotnet test Host/ECommerce.API.UnitTests/ECommerce.API.UnitTests.csproj --filter FullyQualifiedName~OrderModuleRegistrationTests --no-build --no-restore
+dotnet test src/Host/tests/ECommerce.API.UnitTests/ECommerce.API.UnitTests.csproj --filter FullyQualifiedName~OrderModuleRegistrationTests --no-build --no-restore
 ```
 
 Coverage includes transactional Outbox persistence, broker confirms and returns,

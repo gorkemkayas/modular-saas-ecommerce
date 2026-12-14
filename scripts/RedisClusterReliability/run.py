@@ -60,9 +60,9 @@ class Lab:
     def __init__(self):
         self.project = f"ecommerce-issue33-{uuid.uuid4().hex[:10]}"
         self.network = f"{self.project}_redis-cluster"
-        self.compose_args = ("docker", "compose", "-p", self.project,
-                             "-f", "docker-compose.redis-cluster.yml",
-                             "-f", "docker-compose.redis-cluster.test.yml")
+        self.compose_args = ("docker", "compose", "--project-directory", ".", "-p", self.project,
+                             "-f", "infra/docker/compose/redis-cluster.yml",
+                             "-f", "infra/docker/compose/redis-cluster.test.yml")
         self.password = secrets.token_hex(16)
         self.jwt_secret = secrets.token_hex(32)
         self.env = dict(os.environ, REDIS_PASSWORD=self.password, REDISCLI_AUTH=self.password)
