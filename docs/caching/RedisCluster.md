@@ -70,6 +70,8 @@ docker compose -f docker-compose.redis-cluster.yml -f docker-compose.redis-clust
 
 The temporary cluster loses its state when its containers are removed. The main development cluster keeps its named volumes.
 
+For the automated failure, application recovery, and live resharding scenarios, see [Redis Cluster reliability verification](RedisClusterReliability.md).
+
 ## Boundaries
 
 This is a local development topology. Running all six Redis containers on one Docker host does not provide host-level availability. Redis replication is asynchronous, and failover can lose recently acknowledged writes. Production deployment and application-level cache integration have separate issue scopes.

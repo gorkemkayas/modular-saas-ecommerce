@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Modules/Catalog/Catalog.Infrastructure/Catalog.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Modules/Order/Order.Infrastructure/Order.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Modules/Payment/Payment.Infrastructure/Payment.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Modules/Shipment/Shipment.Infrastructure/Shipment.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/BuildingBlocks/BuildingBlocks.Infrastructure/BuildingBlocks.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
