@@ -6,10 +6,10 @@
 | --- | --- |
 | Initiative | Distributed Caching Infrastructure |
 | Overall Status | In Progress |
-| Current Phase | Phase 03 — Multi-Level Caching |
-| Current Issue | #32 |
-| Current Task | Initial baseline and verification recorded, pending developer review |
-| Last Updated | 2026-12-13 |
+| Current Phase | Phase 04 — Redis Cluster Failover and Resharding |
+| Current Issue | #33 |
+| Current Task | Development reliability verification complete and results ready for review |
+| Last Updated | 2026-12-14 |
 
 The distributed caching architecture and implementation plan have been prepared, reconciled with the thirteen-issue roadmap, and reviewed against the current repository.
 
@@ -45,8 +45,8 @@ Keep this document concise and relevant to the current implementation state.
 | --- | --- | --- | --- |
 | 01 | [#30](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/30) | Redis Cluster Infrastructure | Verified |
 | 02 | [#31](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/31) | Shared Caching Infrastructure | Verified |
-| 03 | [#32](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32) | Multi-Level Caching | In Progress |
-| 04 | [#33](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33) | Cluster Failover and Resharding | Not Started |
+| 03 | [#32](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32) | Multi-Level Caching | Unverified for the deferred criterion recorded in Session 021 |
+| 04 | [#33](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33) | Cluster Failover and Resharding | Verified |
 | 05 | [#34](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/34) | Redis Pub/Sub Backplane | Not Started |
 | 06 | [#35](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/35) | Backplane Reliability | Not Started |
 | 07 | [#36](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/36) | Distributed Locking | Not Started |
@@ -75,15 +75,15 @@ Technical verification does not automatically close a GitHub issue or approve a 
 
 ### Active Phase
 
-Phase 03 — Multi-Level Caching
+Phase 04 — Redis Cluster Failover and Resharding
 
 ### Active Issue
 
-[#32 — Implement multi-level caching with HybridCache and Redis](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32)
+[#33 — Validate Redis Cluster failover and resharding behavior](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33)
 
 ### Active Task
 
-The Catalog product-detail query and tenant-admin category tree use their configured cache policies. All ten existing product-detail writes and all five category-tree writes invalidate their respective store-scoped keys after a successful save. PostgreSQL and Redis integration tests verify cache reads and invalidation for both representations, including product-detail expiration and invalidation of an empty category tree on creation.
+The reliability lab exercises the tenant-admin category tree through the running API with real PostgreSQL and an isolated Redis Cluster. The [reproduction guide](RedisClusterReliability.md) covers primary failure, replication loss, live resharding, network partition, and recovery.
 
 ### Implemented and Verified
 
@@ -91,11 +91,12 @@ The Catalog product-detail query and tenant-admin category tree use their config
 - `ICacheService.GetOrCreateAsync` delegates to HybridCache. The registration works with Redis disabled, and a second call for the same key reuses the L1 value.
 - Two separate .NET processes verified Redis L2 population and retrieval through the same DI registration and `ICacheService`.
 - The API exposes `/health/live` independently of Redis and maps `/health/redis` when Redis is enabled. The developer reported that the Redis endpoint detected a manually induced Redis outage.
+- The #33 lab verified automatic failover, API L2 recovery in the same process, live slot migration, and cold PostgreSQL reads during quorum loss and complete Redis unavailability. It also checked all 16,384 slots after rebalancing and verified a newly recreated six-node reference topology.
 
 ### Verification Limitations
 
 - The complete API unit test suite has 14 failures in the existing storefront controller tests. The tests expect `GetPublishedStoreFrontBySlugQuery`, while the controller sends `GetStoreBySlugQuery`.
-- The product baseline covers sequential reads against local containers. Production traffic, Redis Cluster and cross-instance L1 synchronization remain unverified.
+- The #32 product baseline covers sequential reads against local containers. The #33 cluster results cover a single Docker host and API instance. Production load and cross-instance L1 synchronization remain unverified.
 
 ### Changed Files
 
@@ -130,7 +131,7 @@ Proposed decisions must not be recorded as approved decisions before approval.
 | OPEN-005 | #38 | Early refresh requires explicit issue scope approval before implementation. | Open |
 | OPEN-006 | #39 | Select direct consumer processing or durable Inbox processing and reconcile acknowledgement requirements. | Open |
 | OPEN-007 | #41 | Verify available HybridCache instrumentation for distinguishable L1 and L2 metrics. | Open |
-| OPEN-008 | #33 | Verify evidence for the previously checked failover and application recovery measurement task. | Open |
+| OPEN-008 | #33 | Verify evidence for the previously checked failover and application recovery measurement task. | Resolved by new measurements in Session 023 |
 | OPEN-009 | #30 | Container-based client topology selected and verified on the shared Redis Compose network; host-based access is outside the selected development topology. | Resolved |
 | OPEN-010 | #32–#35 | Restrict initial caching to one instance or document an acceptable stale-data policy until cross-instance invalidation and recovery are verified. | Open |
 | OPEN-011 | #35 | Select and verify a version-based strategy that addresses stale factory completion and delayed invalidation, if needed. | Open |
@@ -138,7 +139,7 @@ Proposed decisions must not be recorded as approved decisions before approval.
 
 These entries are known design questions, reported discrepancies, or verification gaps. They do not necessarily block the current phase.
 
-The roadmap discrepancy previously tracked as OPEN-001 was resolved in this documentation session. Issue #33 measurement evidence remains unverified; the checked GitHub task is not treated here as a verified result.
+The roadmap discrepancy previously tracked as OPEN-001 was resolved during the original documentation session. Session 023 records fresh failover and application recovery measurements for #33.
 
 Additional problems discovered during implementation should be recorded here.
 
@@ -425,9 +426,19 @@ The tests cover cache hits, misses, expiration, key and tag invalidation, tenant
 
 ---
 
+### Session 023 — Redis Cluster failure and resharding
+
+**Issue #33, 2026-12-14.** Added an executable lab that reuses the temporary Redis Compose configuration, runs the real ECommerce.API against dedicated PostgreSQL databases, and exercises the authenticated Catalog category-tree endpoint. The lab uses short local cache expiry to expose Redis behavior and a second persistent StackExchange.Redis connection to verify redirects.
+
+All scenarios passed in one end-to-end run. Replica promotion was observed within 9.645 seconds and the same API returned an L2-backed response within 10.551 seconds. A deliberately unreplicated acknowledged Redis write was lost. The new primary and replica joined successfully, the .NET client followed both redirect types, and rebalancing preserved all slots. Cold reads during quorum loss and full Redis unavailability returned HTTP 200 from PostgreSQL. The process subsequently populated L2 again, and the reference six-node topology was recreated and verified. The [runbook](RedisClusterReliability.md#observed-results) records the full measurements and limits.
+
+Both Release builds succeeded. The 28 filtered API caching unit tests and 14 Catalog infrastructure integration tests passed. Compose configuration validation, Python compilation, and `git diff --check` passed. The development tests exercised one application instance and one Docker host.
+
+---
+
 ## 9. Next Action
 
-Review the #32 changes and disclose the deferred negative caching criterion and known storefront test failures before merging.
+Review the #33 reproducibility guide and measured availability limits.
 
 ### Store information dependency mapping
 
