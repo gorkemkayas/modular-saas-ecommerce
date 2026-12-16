@@ -6,10 +6,10 @@
 | --- | --- |
 | Initiative | Distributed Caching Infrastructure |
 | Overall Status | In Progress |
-| Current Phase | Phase 05 — Distributed Cache Invalidation Backplane |
-| Current Issue | #34 |
-| Current Task | Key and tag notification delivery verified and ready for developer review |
-| Last Updated | 2026-12-14 |
+| Current Phase | Phase 06 — Backplane Reliability and Consistency |
+| Current Issue | #35 |
+| Current Task | Verified key-based backplane scope accepted by the developer and ready for pull request review. |
+| Last Updated | 2026-12-16 |
 
 The distributed caching architecture and implementation plan have been prepared, reconciled with the thirteen-issue roadmap, and reviewed against the current repository.
 
@@ -48,7 +48,7 @@ Keep this document concise and relevant to the current implementation state.
 | 03 | [#32](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/32) | Multi-Level Caching | Unverified for the deferred criterion recorded in Session 021 |
 | 04 | [#33](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33) | Cluster Failover and Resharding | Verified |
 | 05 | [#34](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/34) | Redis Pub/Sub Backplane | Routing, stale L1 baseline, notification delivery, and the local key eviction candidate verified. Receiver-side tag eviction is deferred. |
-| 06 | [#35](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/35) | Backplane Reliability | Not Started |
+| 06 | [#35](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/35) | Backplane Reliability | Key-based scope verified. Receiver-side tag eviction and stale factory mitigation deferred. |
 | 07 | [#36](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/36) | Distributed Locking | Not Started |
 | 08 | [#37](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/37) | Redlock | Not Started |
 | 09 | [#38](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/38) | Distributed Stampede Protection | Not Started |
@@ -75,15 +75,15 @@ Technical verification does not automatically close a GitHub issue or approve a 
 
 ### Active Phase
 
-Phase 04 — Redis Cluster Failover and Resharding
+Phase 06 — Backplane Reliability and Consistency
 
 ### Active Issue
 
-[#33 — Validate Redis Cluster failover and resharding behavior](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33)
+[#35 — Improve cache backplane reliability and consistency](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/35)
 
 ### Active Task
 
-The reliability lab exercises the tenant-admin category tree through the running API with real PostgreSQL and an isolated Redis Cluster. The [reproduction guide](RedisClusterReliability.md) covers primary failure, replication loss, live resharding, network partition, and recovery.
+The hosted subscriber lifecycle, remote L1 key eviction, subscription recovery, duplicate and out-of-order delivery, and TTL-based recovery from a missed key notification have been verified on standalone Redis. Sessions 027–033 record those results. Session 034 confirms that a factory completing after invalidation can repopulate both L1 and Redis with stale data. Session 035 verifies the existing key invalidation behavior across three API instances.
 
 ### Implemented and Verified
 
@@ -114,6 +114,7 @@ Decisions affecting the target architecture must also be reflected in Architectu
 | --- | --- | --- | --- |
 | P01-D01 | 2026-12-08 | Use one Redis Compose project with service-name announcements and a shared external network for the separately composed .NET application. | The developer confirmed that both application and Redis run in containers; this avoids host-specific endpoint translation. |
 | P01-D02 | 2026-12-08 | Use a one-shot init service and preserve node volumes across restarts. | Fresh clusters are created automatically; healthy clusters are skipped; incomplete empty clusters are reconciled without resetting state. |
+| P06-D01 | 2026-12-16 | Defer the stale factory mitigation to a future HybridCache extension library. | Keep the current HybridCache read path and avoid adding a Redis version lookup to each L1 hit. Session 034 preserves the reproduction for the future library. |
 
 Existing architectural direction is defined in [Architecture.md](Architecture.md).
 
@@ -127,14 +128,14 @@ Proposed decisions must not be recorded as approved decisions before approval.
 | --- | --- | --- | --- |
 | OPEN-002 | #31–#32 | Verify TenantId, commerce StoreId and Store aggregate identity semantics for each cached representation. | Open |
 | OPEN-003 | #32 | Existing correctness and security concern: public storefront paths use a general store-by-slug lookup without verified publication and suspension checks. Resolve and verify before caching affected responses. | Open |
-| OPEN-004 | #35 | Determine a HybridCache-compatible local-only invalidation and missed-notification recovery strategy. | Open |
+| OPEN-004 | #35 | Receiver-side tag eviction must avoid rewriting shared tag metadata or restoring stale L2 data. Key eviction and TTL-based recovery were verified separately. | Deferred to a future HybridCache extension library. |
 | OPEN-005 | #38 | Early refresh requires explicit issue scope approval before implementation. | Open |
 | OPEN-006 | #39 | Select direct consumer processing or durable Inbox processing and reconcile acknowledgement requirements. | Open |
 | OPEN-007 | #41 | Verify available HybridCache instrumentation for distinguishable L1 and L2 metrics. | Open |
 | OPEN-008 | #33 | Verify evidence for the previously checked failover and application recovery measurement task. | Resolved by new measurements in Session 023 |
 | OPEN-009 | #30 | Container-based client topology selected and verified on the shared Redis Compose network; host-based access is outside the selected development topology. | Resolved |
 | OPEN-010 | #32–#35 | Restrict initial caching to one instance or document an acceptable stale-data policy until cross-instance invalidation and recovery are verified. | Open |
-| OPEN-011 | #35 | Select and verify a version-based strategy that addresses stale factory completion and delayed invalidation, if needed. | Open |
+| OPEN-011 | #35 | A factory that captured an old value can repopulate both L1 and Redis after the subscriber processes a key invalidation. Session 034 verifies the race. | Reproduced. Mitigation deferred to a future HybridCache extension library. |
 | OPEN-012 | #37 | Decide separately whether the required experimental Redlock implementation is suitable for production use. | Open |
 
 These entries are known design questions, reported discrepancies, or verification gaps. They do not necessarily block the current phase.
@@ -488,9 +489,139 @@ The Release API build and all 28 focused API caching unit tests passed. The smok
 
 ---
 
+### Session 027 — Hosted subscriber lifecycle
+
+**Issue** #35, P06-T01 and P06-T03, with notification receipt logging for P06-T11.
+
+The hosted subscriber shares the existing Redis connection and environment-specific channel with the publisher. It records receipt at Debug level with the channel name and omits the payload. Host cancellation ends the background task and removes its callback from the channel.
+
+A temporary Release .NET host used the production caching registration and publisher against an isolated Redis 8.2.11 container. The build reported zero warnings and errors. Redis reported one subscriber after startup. The published notification produced the expected Debug log. After host shutdown, a ping succeeded on the same connection, the subscriber count was zero, and a subsequent publish returned zero receivers. The temporary host files and container were removed.
+
+The Release API build and all 28 focused caching unit tests passed. The test command used the filter `FullyQualifiedName~Caching|FullyQualifiedName~Cache`. The working-tree diff passed `git diff HEAD --check`.
+
+This verification covers a single subscriber and graceful shutdown on standalone Redis. Cluster reconnection, missed notifications, message validation, and remote eviction remain open.
+
+---
+
+### Session 028 — Remote key eviction with fresh L2 data
+
+The receiving subscriber uses HybridCache 10.11.1's registered `IMemoryCache` and the full target key from a valid version 1 notification. The subscriber ignores messages from its own instance and defers tag eviction. This relies on the default HybridCache implementation's L1 key mapping.
+
+A temporary Release harness built with zero warnings and errors. It used two independent .NET hosts with the shared caching registration and a disposable Redis 8.2.11 instance. The receiver cached `v1` and the writer stored `v2` in Redis before sending the notification. The receiver returned `v1` before publication and its target L1 entry disappeared after publication, before the next cache read. The Redis payload for `v2` was byte-for-byte unchanged, and the receiver then returned `v2` with zero factory calls. A key for the same resource ID in a different tenant retained its L1 entry and its Redis payload. Temporary files and the Redis container were removed.
+
+The harness covered one remote key notification on standalone Redis. Redis Cluster, tag eviction, reconnect recovery, and in-flight factory races remain open.
+
+---
+
+### Session 029 — Pub/Sub subscription recovery after Redis restart
+
+**Issue** #35, P06-T04. A temporary Release host used the production caching registration and publisher against an isolated Redis 8.2.11 container. The build reported zero warnings and errors.
+
+The receiver had one subscription and evicted its first L1 key before the outage. Stopping Redis triggered `ConnectionFailed` on the subscription connection with `SocketClosed`. The receiver host stayed running. After starting the same container on the same endpoint, StackExchange.Redis reported `ConnectionRestored` for the subscription. Redis reported one subscriber, and a new key notification produced a Debug log and evicted a second L1 key before expiration. The receiver retained the same process ID, instance ID, and multiplexer throughout. The second eviction was observed within 21 ms of publication in this run. Approximately 1.7 seconds elapsed from the Docker start command through the post-restart checks and graceful shutdown.
+
+The test covered an established subscription on standalone Redis. Initial subscription failure, Redis Cluster failover, and recovery from missed notifications remain open. The temporary harness and container were removed.
+
+---
+
+### Session 030 — Duplicate key delivery
+
+**Issue** #35, P06-T05 and the duplicate delivery case of P06-T06. A temporary Release harness built with zero warnings and errors and used the production publisher and subscriber against isolated Redis 8.2.11.
+
+The publisher sent a key notification three times with the same payload and message ID. The receiver handled the first delivery with its stale L1 populated, the second with its L1 entry absent, and the third after reloading the fresh value into L1. The third delivery evicted the fresh local copy. The Redis payload was byte-for-byte unchanged after each delivery, and the receiver twice read the fresh value with zero source factory calls. Another tenant's entry and Redis payload were unchanged.
+
+An independent Pub/Sub observer captured the three identical publications and no extra publication during a two-second observation window after the final delivery. The test covered the key notification path on standalone Redis. The temporary harness and Redis container were removed.
+
+---
+
+### Session 031 — Out-of-order key delivery
+
+**Issue** #35, the out-of-order case of P06-T06. A temporary Release harness built with zero warnings and errors and used the production registrations against isolated Redis 8.2.11.
+
+The receiver held `v1` in L1. The writer stored `v2`, prepared its key notification, then stored `v3` and sent a separate notification with a distinct message ID. The receiver evicted its L1 entry and read `v3`. Only then did the writer send the delayed notification associated with `v2`. The delayed delivery evicted the fresh L1 copy, and the receiver read `v3` again with zero source factory calls. The Redis payload for `v3` was byte-for-byte unchanged after both deliveries. The other tenant's L1 and L2 entries remained unchanged.
+
+The test covered two key notifications delivered out of order on standalone Redis. It did not model concurrent cache population. The temporary harness and Redis container were removed.
+
+---
+
+### Session 032 — Missed key notification during receiver-only disconnect
+
+**Issue** #35, P06-T07 baseline. A temporary Release harness built with zero warnings and errors. A test TCP relay disconnected only the receiving host from standalone Redis 8.2.11. The writer and independent Pub/Sub observer stayed connected.
+
+The receiver held `v1` in L1. While it was disconnected, the writer stored `v2` and sent a key notification. The observer received the expected message ID while Redis reported only that observer on the channel. After restoration, the same receiver connection subscribed again. During a two-second observation window no notification was processed, and the receiver returned `v1` from the same L1 entry. A new control notification then evicted `v1`, and the receiver read `v2` from Redis with zero source factory calls.
+
+The original notification was missed in this scenario. Expiration-based recovery remains to be verified. The temporary harness, relay, and Redis container were removed.
+
+---
+
+### Session 033 — Local expiration after a missed key notification
+
+**Issue** #35, P06-T07 and P06-T08. A temporary Release harness built with zero warnings and errors. The receiver used the production cache service with a 15-second L1 test policy and jitter disabled for measurement. The writer and observer remained connected to standalone Redis 8.2.11 while a TCP relay disconnected only the receiver.
+
+The receiver warmed L1 with `v1`. During the outage, the writer stored `v2` and sent a notification received only by the independent observer. After reconnecting, the receiver returned `v1` at 2.94 seconds from the start of warm-up. The harness observed the local entry expire at 15.01 seconds and the receiver then read `v2` with zero source factory calls. The `v2` Redis payload remained unchanged. The receiver processed no notification during recovery, and the writer sent no second notification.
+
+The existing L1 TTL bounds the lifetime of the already populated local entry when Redis holds the fresh value. Early recovery, stale L2 values, and concurrent factory completion are outside this test. Production TTLs and application code were unchanged. The temporary harness, relay, and Redis container were removed.
+
+---
+
+### Session 034 — Stale factory completion after key invalidation
+
+**Issue** #35, P06-T10 baseline for P06-T09. A temporary Release harness built with zero warnings and errors. It used three independent service providers, the production cache service and backplane subscriber, standalone Redis 8.2.11, and a test-controlled in-memory source value.
+
+A cold read captured `v1` and waited on a test signal. The writer changed the source to `v2` and called `ICacheService.RemoveAsync`. The harness waited for the receiving subscriber's post-eviction Debug log and confirmed the read was still blocked and the key absent from both its L1 and Redis. After the factory resumed, a subsequent read in the same provider returned `v1` from L1. The Redis key also reappeared, and a third provider with an empty L1 read `v1` without invoking its source factory. The source remained `v2`. The harness waited for the Redis write separately from the first read's completion.
+
+This reproduces the stale write after successful notification processing. The data source was synthetic and the Redis provider was real. Application code was unchanged, and the temporary harness and Redis container were removed.
+
+**Developer decision.** Defer the mitigation to a future HybridCache extension library. P06-T10 has a verified reproduction. The implementation of a safeguard and its regression verification under P06-T09 and P06-T10 remain deferred. A factory can still repopulate both cache layers with old data, so the L1 TTL alone cannot bound stale reads when Redis also holds the old value.
+
+Reuse this controlled race when work on the library starts. Release the factory that holds `v1` only after the source is `v2` and invalidation has completed. Subsequent readers on the original host and an independent host with an empty L1 must both obtain `v2`.
+
+---
+
+### Session 035 — End-to-end key invalidation across three API instances
+
+**Issue** #35, P06-T12 for the product-detail key path. The Release API build completed with zero warnings and errors. All 28 focused API caching unit tests passed.
+
+Three independent API containers ran the same Release build against a disposable PostgreSQL database and a six-node Redis 8.2.11 Cluster. Each API passed liveness and Redis health checks. The test addressed each instance directly and used a synthetic product seeded in PostgreSQL, tenant-admin credentials scoped to the test, and the existing authenticated Catalog GET and PUT endpoints. The product-detail L1 TTL was 30 seconds with jitter disabled.
+
+All replicas initially returned `v1`. Updating the product through API A returned HTTP 204 and committed `v2` in PostgreSQL. The Pub/Sub observer captured the exact scoped key notification. APIs B and C logged local eviction and returned `v2` within 0.907 seconds from the start of the initial warm-up, before L1 expiration. After API A repopulated Redis with `v2`, replaying the original message left the Redis payload byte-for-byte unchanged both before and after the replicas' next reads. All replicas returned `v2` after replay. A cross-tenant read returned HTTP 404 and an unauthenticated read returned HTTP 401. The temporary test containers and configuration were removed.
+
+The developer deferred the stale factory mitigation discussed after Session 034. Remote tag eviction also remains open. The test covered product-detail key invalidation and delayed replay on a single Docker host. It did not cover Cluster failover or concurrent cache population.
+
+---
+
+### Session 036 — Initial subscription failure and disconnected shutdown
+
+**Issue** #35, host availability acceptance criterion. A temporary ASP.NET Core host ran the production caching registration and subscriber. It used a 1-second Redis connection timeout, a 1-second operation timeout, and one connection retry. The Release probe built with zero warnings and errors.
+
+With Redis unavailable before startup, the HTTP liveness endpoint initially returned 200. The first subscription raised an unhandled `RedisConnectionException`, and the default `StopHost` behavior shut down the host without an external stop request. After 2.11 seconds from the start of the probe, shutdown had completed and the endpoint was unreachable. This scenario fails the host availability criterion.
+
+In the separate shutdown scenario, the host first subscribed successfully to standalone Redis 8.2.11. After Redis was stopped, the subscription reported `SocketClosed` and the liveness endpoint still returned HTTP 200. An explicit `StopAsync` then completed in approximately 0.01 seconds, with the subscriber task in `RanToCompletion`. This scenario passed. The temporary host and container were removed. Application code was unchanged.
+
+---
+
+### Session 037 — Subscription recovery after startup with Redis unavailable
+
+**Issue** #35, follow-up to the host availability failure in Session 036. A temporary ASP.NET Core host used the production caching registration and the updated subscriber. Its Release build completed with zero errors and one analyzer warning about the separate test publisher service provider.
+
+The host started with no Redis server listening at the configured endpoint. The initial subscription raised `RedisConnectionException`, which the subscriber logged. Ten HTTP liveness checks returned 200 while Redis remained unavailable. A disposable Redis 8.2.11 container was then started at that endpoint. Redis reported one subscriber about 0.50 seconds after the test signaled container startup. The receiver kept the same process ID, instance ID, background task, and connection multiplexer.
+
+The separate publisher sent a new key notification. The receiver recorded exactly one receipt, removed the seeded L1 entry, and returned HTTP 200 again. The test verified recovery after initial subscription failure on standalone Redis. Application code was unchanged during verification. The temporary host and Redis container were removed.
+
+---
+
+### Session 038 — Accepted key-based scope and API cleanup
+
+**Scope decision.** The developer accepted the verified key-based backplane as sufficient for #35. Receiver-side tag eviction and the stale factory mitigation in P06-T09 and P06-T10 are deferred to a future HybridCache extension library. Session 025 records the tag metadata limitation. Session 034 records how a factory that completed after invalidation restored stale data in both cache layers. The library should use these scenarios as regression tests.
+
+The unused `src/API` copy of `GlobalExceptionHandler` and the associated legacy logging category were removed. The API project compiles and registers the host implementation, which remains in place. MSBuild compile-item inspection covered all 75 evaluable projects. The remaining project file, `Store.API.csproj`, was empty.
+
+Final Release verification passed 36 focused caching and global exception handler tests. Twenty previously ignored cases remained skipped. A repeated three-API Redis Cluster test returned `v2` on B and C after 1.020 seconds from warm-up, within the 30-second L1 TTL. The fresh Redis payload was unchanged after replay. The repeated cold-start test kept the HTTP host available with Redis offline and processed exactly one notification after Redis started, using the same process, worker, and multiplexer.
+
+---
+
 ## 9. Next Action
 
-Review #34. After developer approval, continue with #35's subscriber lifecycle and remote key invalidation. Keep automatic tag eviction deferred until a safe strategy is selected.
+Review the pull request for the accepted key-based scope. Keep the issue open until review and the developer's closure decision.
 
 ### Store information dependency mapping
 
