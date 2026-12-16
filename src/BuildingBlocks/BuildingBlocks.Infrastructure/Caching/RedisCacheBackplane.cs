@@ -9,7 +9,7 @@ internal sealed class RedisCacheBackplane(
     IConnectionMultiplexer connection,
     CacheBackplaneContext context) : ICacheBackplane
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
         Converters =
         {

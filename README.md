@@ -266,12 +266,12 @@ The default jitter shortens both lifetimes by the same random fraction, up to
 include the environment, module, schema version and scope.
 
 **After a write**, affected handlers remove cached entries. With Redis enabled,
-the API also publishes key or tag invalidations over Redis Pub/Sub. The current
-[backplane](src/BuildingBlocks/BuildingBlocks.Infrastructure/Caching/RedisCacheBackplane.cs)
-implements publication. The [smoke test](scripts/CacheBackplaneSmoke) verifies
-receipt by independent subscribers. The API does not yet consume those messages
-to evict another replica's L1 entries. Pub/Sub has no durable replay, so a
-different replica may serve a cached value until expiration.
+the API publishes key or tag invalidations over Redis Pub/Sub. Receiving API
+replicas evict the affected L1 entry for key notifications. Tag notifications
+are published, and receiver-side tag eviction is pending. Pub/Sub has no
+durable replay, so a replica that misses a notification can serve a cached value
+until expiration. The [verification notes](docs/caching/Progress.md#session-035--end-to-end-key-invalidation-across-three-api-instances)
+record the three-instance key invalidation results and remaining consistency limitations.
 
 **Configuration.** Local API runs use L1 by default. The Docker workspace
 enables Redis and starts six nodes. For other environments, supply

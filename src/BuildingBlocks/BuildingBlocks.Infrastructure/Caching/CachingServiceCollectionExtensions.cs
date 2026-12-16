@@ -87,6 +87,7 @@ public static class CachingServiceCollectionExtensions
         {
             services.AddSingleton(new CacheBackplaneContext(backplaneEnvironmentName));
             services.AddSingleton<ICacheBackplane, RedisCacheBackplane>();
+            services.AddHostedService<RedisCacheBackplaneSubscriber>();
         }
 
         services.AddStackExchangeRedisCache(_ => {});
