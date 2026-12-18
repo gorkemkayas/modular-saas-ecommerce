@@ -14,6 +14,7 @@ using Subscription.Infrastructure.DependencyInjection;
 using System.Text.Json.Serialization;
 using System.Data;
 using BuildingBlocks.Application.Abstractions.Caching;
+using BuildingBlocks.Infrastructure.Locking;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
@@ -89,6 +90,7 @@ try
     builder.Services.AddJwtAuthentication(builder.Configuration);
     builder.Services.AddRequestContexts();
     builder.Services.AddCachingInfrastructure(builder.Configuration,builder.Environment.EnvironmentName);
+    builder.Services.AddDistributedLockingOptions(builder.Configuration);
     builder.Services.AddSingleton(new CacheKey(builder.Environment.EnvironmentName));
     builder.Services.AddAuthServiceIntegration(builder.Configuration);
     builder.Services.AddMediaStorage(builder.Configuration);

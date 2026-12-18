@@ -1,4 +1,5 @@
 using BuildingBlocks.Application.Abstractions.Caching;
+using BuildingBlocks.Application.Abstractions.Locking;
 using BuildingBlocks.Infrastructure.Caching;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,15 +34,20 @@ public sealed class CachingServiceCollectionExtensionsTests
         var redisConnections = services
             .Where(service => service.ServiceType == typeof(IConnectionMultiplexer))
             .ToArray();
+        var lockServices = services
+            .Where(service => service.ServiceType == typeof(IDistributedLockService))
+            .ToArray();
 
         Assert.HasCount(redisEnabled ? 1 : 0, redisChecks);
         Assert.HasCount(redisEnabled ? 1 : 0, redisConnections);
+        Assert.HasCount(redisEnabled ? 1 : 0, lockServices);
 
         if (redisEnabled)
         {
             CollectionAssert.Contains(redisChecks[0].Tags.ToArray(), "redis");
             Assert.AreEqual(HealthStatus.Degraded, redisChecks[0].FailureStatus);
             Assert.AreEqual(ServiceLifetime.Singleton, redisConnections[0].Lifetime);
+            Assert.AreEqual(ServiceLifetime.Singleton, lockServices[0].Lifetime);
         }
     }
 

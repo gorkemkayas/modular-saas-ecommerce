@@ -1,4 +1,6 @@
 using BuildingBlocks.Application.Abstractions.Caching;
+using BuildingBlocks.Application.Abstractions.Locking;
+using BuildingBlocks.Infrastructure.Locking;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using StackExchange.Redis;
@@ -82,6 +84,8 @@ public static class CachingServiceCollectionExtensions
             return ConnectionMultiplexer.Connect(redisConfiguration);
 
         });
+
+        services.AddSingleton<IDistributedLockService, RedisDistributedLockService>();
 
         if (backplaneEnvironmentName is not null)
         {
