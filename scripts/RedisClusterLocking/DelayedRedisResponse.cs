@@ -1,21 +1,21 @@
 using System.Reflection;
 using StackExchange.Redis;
 
-internal sealed class DelayedRedisSetResponse
+internal sealed class DelayedRedisResponse<TResult>
 {
-    private readonly TaskCompletionSource<bool> _writeResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<TResult> _commandResult = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _deliverResponse = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private int _setCalls;
+    private int _commandCalls;
 
-    internal DelayedRedisSetResponse(IDatabase database)
+    internal DelayedRedisResponse(IDatabase database, string command)
     {
         var wrappedDatabase = CreateProxy<IDatabase>((method, args) =>
         {
-            if (method.Name != nameof(IDatabaseAsync.StringSetAsync))
-                return method.Invoke(database, args);
+            var result = method.Invoke(database, args);
+            if (method.Name != command || result is not Task<TResult> response)
+                return result;
 
-            Interlocked.Increment(ref _setCalls);
-            return DelayAsync((Task<bool>)method.Invoke(database, args)!);
+            return Interlocked.Increment(ref _commandCalls) == 1 ? DelayAsync(response) : response;
         });
 
         Connection = CreateProxy<IConnectionMultiplexer>((method, _) =>
@@ -25,22 +25,22 @@ internal sealed class DelayedRedisSetResponse
     }
 
     internal IConnectionMultiplexer Connection { get; }
-    internal Task<bool> WriteResult => _writeResult.Task;
-    internal int SetCalls => Volatile.Read(ref _setCalls);
+    internal Task<TResult> CommandResult => _commandResult.Task;
+    internal int CommandCalls => Volatile.Read(ref _commandCalls);
     internal void Deliver() => _deliverResponse.TrySetResult();
 
-    private async Task<bool> DelayAsync(Task<bool> write)
+    private async Task<TResult> DelayAsync(Task<TResult> response)
     {
         try
         {
-            var result = await write;
-            _writeResult.TrySetResult(result);
+            var result = await response;
+            _commandResult.TrySetResult(result);
             await _deliverResponse.Task;
             return result;
         }
         catch (Exception exception)
         {
-            _writeResult.TrySetException(exception);
+            _commandResult.TrySetException(exception);
             throw;
         }
     }

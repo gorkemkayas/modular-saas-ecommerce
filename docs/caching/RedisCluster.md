@@ -104,7 +104,9 @@ Run from the repository root in Bash with the .NET 10 SDK and Docker available:
 
 The probe also checks retry after release, the total acquisition timeout, and caller cancellation. For late success, it performs a real Redis write and withholds the response in a test-only wrapper until the acquisition budget expires. It checks that the caller receives no handle, no retry write is sent, and cleanup removes the lease before its TTL expires.
 
-This check covers normal Cluster operation, lease expiry, and abrupt client termination. The late response is simulated at the client boundary. The probe does not inject network faults.
+A separate late-renewal check delays a successful renewal response until the renewed lease expires and a different client acquires the same key. The old handle must report a timeout, and subsequent operations with its token must leave the new lease intact. Callers should stop relying on the lease when renewal times out. `IsOwnershipLost` reports detected ownership loss, so a timeout alone does not set it.
+
+This check covers normal Cluster operation, lease expiry, and abrupt client termination. The late responses are simulated at the client boundary. The probe does not inject network faults.
 
 ## Distributed lock primary failover check
 

@@ -43,7 +43,8 @@ internal sealed class RedisDistributedLockService(
 
         var retryCeilingMs = settings.InitialRetryDelay.TotalMilliseconds;
         var maxRetryMs = settings.MaxRetryDelay.TotalMilliseconds;
-        var leaseMs = settings.LeaseDuration.Ticks / TimeSpan.TicksPerMillisecond;
+        var leaseDuration = settings.LeaseDuration;
+        var leaseMilliseconds = leaseDuration.Ticks / TimeSpan.TicksPerMillisecond;
         Task<string?>? pendingAttempt = null;
 
         try
@@ -53,7 +54,7 @@ internal sealed class RedisDistributedLockService(
                 budget.Token.ThrowIfCancellationRequested();
 
                 var attemptStartedAt = Stopwatch.GetTimestamp();
-                pendingAttempt = TryAcquireOnceAsync(key);
+                pendingAttempt = TryAcquireOnceAsync(key, leaseDuration);
                 var ownerToken = await pendingAttempt.WaitAsync(budget.Token);
 
                 budget.Token.ThrowIfCancellationRequested();
@@ -67,14 +68,14 @@ internal sealed class RedisDistributedLockService(
 
                 if (ownerToken is not null)
                 {
-                    if (Stopwatch.GetElapsedTime(attemptStartedAt).TotalMilliseconds >= leaseMs)
+                    if (Stopwatch.GetElapsedTime(attemptStartedAt).TotalMilliseconds >= leaseMilliseconds)
                     {
                         _ = ReleaseAbandonedAttemptAsync(key, pendingAttempt);
                         throw new TimeoutException(
                             "The Redis lock response arrived after the usable lease window.");
                     }
 
-                    return new RedisDistributedLockHandle(this, key, ownerToken);
+                    return new RedisDistributedLockHandle(this, key, ownerToken, leaseMilliseconds);
                 }
 
                 pendingAttempt = null;
@@ -97,11 +98,8 @@ internal sealed class RedisDistributedLockService(
         return null;
     }
 
-    internal async Task<string?> TryAcquireOnceAsync(DistributedLockKey key)
+    private async Task<string?> TryAcquireOnceAsync(DistributedLockKey key, TimeSpan leaseDuration)
     {
-        ArgumentNullException.ThrowIfNull(key);
-
-        var leaseDuration = options.Value.LeaseDuration;
         var ownerToken = Guid.NewGuid().ToString("N");
 
         var acquired = await connection.GetDatabase().StringSetAsync(
@@ -130,13 +128,11 @@ internal sealed class RedisDistributedLockService(
 
     internal async Task<bool> TryRenewAsync(
         DistributedLockKey key,
-        string ownerToken)
+        string ownerToken,
+        long leaseMilliseconds)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(ownerToken);
-
-        var leaseMilliseconds =
-            options.Value.LeaseDuration.Ticks / TimeSpan.TicksPerMillisecond;
 
         var result = await connection.GetDatabase().ScriptEvaluateAsync(
             RenewScript,

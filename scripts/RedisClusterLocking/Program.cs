@@ -127,12 +127,20 @@ await VerifyProcessContentionAsync(serviceB, databaseB);
 var acquisitionTimeout = providerB.GetRequiredService<IOptions<DistributedLockOptions>>().Value.AcquisitionTimeout;
 await AcquisitionChecks.VerifyContentionAsync(serviceA, serviceB, databaseB, acquisitionTimeout);
 
-var delayedResponse = new DelayedRedisSetResponse(connectionA.GetDatabase());
+var delayedResponse = new DelayedRedisResponse<bool>(databaseA, nameof(IDatabaseAsync.StringSetAsync));
 using (var delayedProvider = CreateProvider("redis-7000:7000", password,
     leaseDuration: "00:00:15", acquisitionTimeout: "00:00:01", connectionOverride: delayedResponse.Connection))
 {
     await AcquisitionChecks.VerifyLateSuccessAsync(
         delayedProvider.GetRequiredService<IDistributedLockService>(), databaseB, delayedResponse);
+}
+
+var delayedRenewal = new DelayedRedisResponse<RedisResult>(databaseA, nameof(IDatabaseAsync.ScriptEvaluateAsync));
+using (var delayedProvider = CreateProvider("redis-7000:7000", password,
+    leaseDuration: "00:00:01", connectionOverride: delayedRenewal.Connection))
+{
+    await AcquisitionChecks.VerifyLateRenewalAsync(
+        delayedProvider.GetRequiredService<IDistributedLockService>(), serviceB, databaseB, delayedRenewal);
 }
 
 DistributedLockKey CreateKey(string resource) =>

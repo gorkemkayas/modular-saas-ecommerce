@@ -723,7 +723,15 @@ Added a synchronized race using two separate application processes with independ
 
 The Cluster lifecycle, crash, retry, timeout, cancellation, and late-success checks also passed. The probe built with zero warnings and errors, and all 11 focused MSTest cases passed. Removed reported trailing whitespace from the working tree and existing staged snapshots without staging other changes. The working tree, cached diff, and full diff against HEAD passed their whitespace checks.
 
-Next for #36, review the implementation and evidence for developer approval.
+---
+
+### Session 053 — Reject expired renewal responses
+
+Added a regression that delays a successful Redis renewal response until the renewed lease expires and a second client acquires the lock. The new check failed on the previous implementation because the original handle still returned true.
+
+The handle now retains the millisecond lease duration used at acquisition and measures renewal elapsed time with a monotonic clock. A successful response that consumes the full usable lease window raises `TimeoutException`. Only a Redis rejection confirms ownership loss. The regression checks that a later rejected renewal sets `IsOwnershipLost` and that the original handle cannot alter the replacement owner's token or expiry.
+
+The updated probe built with zero warnings and errors. The late-renewal regression, full Cluster probe, separate failover check, and all 11 focused MSTest cases passed. The fix is included in PR #54 for review.
 
 ---
 
