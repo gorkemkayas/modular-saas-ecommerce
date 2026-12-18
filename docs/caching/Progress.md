@@ -49,7 +49,7 @@ Keep this document concise and relevant to the current implementation state.
 | 04 | [#33](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33) | Cluster Failover and Resharding | Verified |
 | 05 | [#34](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/34) | Redis Pub/Sub Backplane | Routing, stale L1 baseline, notification delivery, and the local key eviction candidate verified. Receiver-side tag eviction is deferred. |
 | 06 | [#35](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/35) | Backplane Reliability | Key-based scope verified. Receiver-side tag eviction and stale factory mitigation deferred. |
-| 07 | [#36](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/36) | Distributed Locking | Not Started |
+| 07 | [#36](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/36) | Distributed Locking | In Progress |
 | 08 | [#37](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/37) | Redlock | Not Started |
 | 09 | [#38](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/38) | Distributed Stampede Protection | Not Started |
 | 10 | [#39](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/39) | Event-Driven Cache Invalidation | Not Started |
@@ -616,6 +616,122 @@ The separate publisher sent a new key notification. The receiver recorded exactl
 The unused `src/API` copy of `GlobalExceptionHandler` and the associated legacy logging category were removed. The API project compiles and registers the host implementation, which remains in place. MSBuild compile-item inspection covered all 75 evaluable projects. The remaining project file, `Store.API.csproj`, was empty.
 
 Final Release verification passed 36 focused caching and global exception handler tests. Twenty previously ignored cases remained skipped. A repeated three-API Redis Cluster test returned `v2` on B and C after 1.020 seconds from warm-up, within the 30-second L1 TTL. The fresh Redis payload was unchanged after replay. The repeated cold-start test kept the HTTP host available with Redis offline and processed exactly one notification after Redis started, using the same process, worker, and multiplexer.
+
+---
+
+### Session 039 — Distributed lock contracts and options
+
+Added provider-independent lock service and handle contracts and bound the `DistributedLocking` configuration section in the API host. The lease, acquisition timeout, and retry bounds are validated at startup. The API build passed with zero warnings and errors. The focused `DistributedLockingServiceCollectionExtensionsTests` run passed all five cases covering configuration binding and startup rejection of invalid durations.
+
+---
+
+### Session 040 — Tenant- and module-scoped lock keys
+
+Added the `DistributedLockKey` format `ecommerce:<environment>:lock:<module>:tenant:<tenant-id>:<resource>:<resource-id>` and updated the acquisition contract to accept the typed key. The three key tests verified deterministic serialization and separation by tenant and module. All eight focused key and options tests passed.
+
+---
+
+### Session 041 — Atomic single-attempt lease acquisition
+
+Added an internal Redis acquisition method using a conditional string write with expiry and a unique ownership token per attempt. Startup validation rejects `TimeSpan.MaxValue`, which the Redis client interprets as no expiry. All eight focused key and options tests passed.
+
+A temporary .NET harness ran two competing attempts through independent connections against an isolated Redis 8.2.11 container. One attempt returned a token and the other returned null. Redis held the winning token and reported a remaining TTL of 14,995 ms for the configured 15,000 ms lease.
+
+---
+
+### Session 042 — Ownership-checked lease release
+
+Added a single-key Lua release operation that deletes the lock only when the stored token matches the provided token. A temporary .NET harness used two independent connections to an isolated Redis 8.2.11 container. A's lease expired and B acquired the same key. A's stale-token release returned false and B retained its token and a positive TTL. B's own release returned true and removed the key.
+
+---
+
+### Session 043 — Ownership-checked lease renewal
+
+Added a single-key Lua renewal operation that checks the stored token and applies `PEXPIRE` atomically. A temporary .NET harness ran against an isolated Redis 8.2.11 container. The current owner's renewal raised the TTL from 14,596 ms to 14,998 ms for a 15,000 ms lease without changing the token. After A's lease expired and B acquired the same key, A's stale-token renewal returned false. B's token and absolute expiration measured with `PEXPIRETIME` stayed unchanged.
+
+---
+
+### Session 044 — Lock handle lifecycle
+
+Added a per-acquisition handle that serializes renewal and disposal and reports detected ownership loss. A temporary .NET harness ran against an isolated Redis 8.2.11 container. First disposal removed the lock key. After another client acquired the same key, repeated disposal preserved its token and exact expiration. Renewal on the disposed handle threw `ObjectDisposedException`. A separate expired-handle scenario verified that rejected renewal set `IsOwnershipLost` and disposal preserved the next owner's lock.
+
+---
+
+### Session 045 — Single-attempt acquisition through the service contract
+
+Connected `IDistributedLockService.TryAcquireAsync` to the Redis acquisition method and created a separate handle on each success. A temporary .NET harness used the interface with two independent connections to an isolated Redis 8.2.11 node. The first call returned a handle, the competing call returned null, and the same key was acquired with a new token after the first handle disposed.
+
+---
+
+### Session 046 — Bounded acquisition retries
+
+Added a shared acquisition budget, exponential backoff with jitter for confirmed contention, caller cancellation, and ownership-checked cleanup of a late successful attempt. All eight focused key and options tests passed.
+
+A temporary .NET harness against an isolated Redis 8.2.11 node verified acquisition after the original owner released, a null result after 302 ms with a 300 ms budget, and cancellation with the caller's token. The harness allowed a real Redis write to succeed while delaying its completion to the lock service. The caller received no handle, only one acquisition command was submitted, and the cleanup removed the lease before its TTL expired.
+
+The delayed response was simulated in the test harness. A network failure and Cluster failover were outside this verification.
+
+---
+
+### Session 047 — Conditional lock service registration
+
+Registered `IDistributedLockService` as a singleton in the existing Redis-enabled branch that registers the shared connection. Extended the caching registration tests to verify that disabled Redis produces no lock service descriptor and enabled Redis produces one singleton descriptor. All 11 focused registration, options, and key tests passed.
+
+The registration tests inspected DI descriptors without opening a Redis connection.
+
+---
+
+### Session 048 — Lock lifecycle on Redis Cluster
+
+Added the reusable `scripts/RedisClusterLocking` probe and documented how to run it with the isolated Compose override. The probe built with zero warnings and errors. The Redis 8.2.11 cluster reported six known nodes and all 16,384 slots healthy. Each of two independently configured service providers resolved its own singleton lock service and connection, and reached all three primaries.
+
+The probe verified exactly one winner under contention, a positive lease expiry, ownership-checked renewal, release, and reacquisition with a fresh token on keys routed to three different primaries. A separate expired-handle scenario confirmed that stale renewal reported ownership loss and stale disposal preserved the next owner's token and absolute expiration. Initial probe runs incorrectly required six open client connections. The final probe checks the three primary connections, with six-node topology checked at the cluster.
+
+This session verified normal Cluster operation and natural lease expiration using two clients in one probe process.
+
+---
+
+### Session 049 — Lock owner process crash
+
+Extended the Redis Cluster probe with a separate child process that acquired a six-second lease. The probe killed that process without disposing its handle. The child exited with code 137. Redis retained the original token and absolute expiry. A second client received a null result while the TTL was positive and acquired the same key with a new token after Redis expired the key.
+
+The build passed with zero warnings and errors. The three-primary lifecycle and stale-handle scenarios also passed on the same isolated six-node Redis 8.2.11 cluster.
+
+---
+
+### Session 050 — Lease retention and loss during primary failover
+
+Added a repeatable failover check using the isolated six-node Redis 8.2.11 Compose project. Two independent owner processes acquired leases on primary 7001. The first token and its absolute expiry were confirmed on replica 7005. The second write was acknowledged with no connected replica after the replication stream was disconnected. The measured replication offset gap was 239 bytes.
+
+After pausing the old primary and resuming the replica, automatic promotion completed in 8.764 seconds. The replicated lease retained its token and exact expiry and rejected a competing acquisition. The unreplicated lease was absent on the promoted node, and a separate client acquired the same key while the original owner processes were alive and the original lease still had 48,356 ms remaining. The probe build passed with zero warnings and errors. The three-primary lifecycle, stale-handle, and client process crash checks also passed again on a separate isolated cluster.
+
+Reproducing lease loss establishes a possible overlap between owners. Redis Cluster leases provide best-effort coordination. Keep authoritative concurrency controls for correctness-critical operations. Next for #36, review the code and verification evidence against the issue acceptance criteria before requesting developer approval.
+
+---
+
+### Session 051 — Repeatable acquisition policy verification
+
+Moved retry, acquisition timeout, caller cancellation, and late-success coverage into the repository's Redis Cluster probe. A test-only wrapper forwards the real SET to Redis and withholds its result until the caller's acquisition budget expires. The test verifies that the lease exists while the result is withheld and that it is removed before natural expiry once the result is delivered.
+
+The probe built with zero warnings and errors. On an isolated six-node Redis 8.2.11 cluster, retry acquired a released lease, a 450 ms acquisition budget returned null after 451 ms, and caller cancellation propagated the original token. The late case returned no handle, submitted one SET, and removed the lease before its TTL. The existing lifecycle and crash checks passed again, along with all 11 focused MSTest cases. The late-response wrapper does not simulate a network disconnection.
+
+---
+
+### Session 052 — Cross-process lock contention
+
+Added a synchronized race using two separate application processes with independent DI providers, Redis connections, and seed nodes. On an isolated six-node Redis 8.2.11 cluster, one process acquired the shared key and held its unexpired lease until the other process reported contention and exited. A third client acquired the same key after the winning process disposed its handle.
+
+The Cluster lifecycle, crash, retry, timeout, cancellation, and late-success checks also passed. The probe built with zero warnings and errors, and all 11 focused MSTest cases passed. Removed reported trailing whitespace from the working tree and existing staged snapshots without staging other changes. The working tree, cached diff, and full diff against HEAD passed their whitespace checks.
+
+---
+
+### Session 053 — Reject expired renewal responses
+
+Added a regression that delays a successful Redis renewal response until the renewed lease expires and a second client acquires the lock. The new check failed on the previous implementation because the original handle still returned true.
+
+The handle now retains the millisecond lease duration used at acquisition and measures renewal elapsed time with a monotonic clock. A successful response that consumes the full usable lease window raises `TimeoutException`. Only a Redis rejection confirms ownership loss. The regression checks that a later rejected renewal sets `IsOwnershipLost` and that the original handle cannot alter the replacement owner's token or expiry.
+
+The updated probe built with zero warnings and errors. The late-renewal regression, full Cluster probe, separate failover check, and all 11 focused MSTest cases passed. The fix is included in PR #54 for review.
 
 ---
 
