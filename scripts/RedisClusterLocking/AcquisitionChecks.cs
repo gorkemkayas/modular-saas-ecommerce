@@ -101,7 +101,7 @@ internal static class AcquisitionChecks
         DelayedRedisResponse<RedisResult> delayedResponse)
     {
         var key = CreateKey("late-renewal");
-        await using var original = await AcquireAsync(owner, key);
+        await using var original = (IManuallyRenewableDistributedLockHandle)await AcquireAsync(owner, key);
         var originalToken = await database.StringGetAsync(key.Value);
         var pendingRenewal = original.TryRenewAsync();
 

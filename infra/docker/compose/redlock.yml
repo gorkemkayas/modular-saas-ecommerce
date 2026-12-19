@@ -1,0 +1,25 @@
+name: ecommerce-redlock-dev
+
+x-participant: &participant
+  image: redis:8.2.11-alpine
+  profiles: [redlock]
+  environment:
+    REDLOCK_PASSWORD: ${REDLOCK_PASSWORD:?Set a dedicated development password}
+  command: ["sh", "-ec", 'exec redis-server --save "" --appendonly no --requirepass "$$REDLOCK_PASSWORD"']
+  tmpfs: [/data]
+  healthcheck:
+    test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDLOCK_PASSWORD" redis-cli ping | grep -q PONG']
+    interval: 1s
+    timeout: 2s
+    retries: 20
+
+services:
+  redlock-1: *participant
+  redlock-2: *participant
+  redlock-3: *participant
+  redlock-4: *participant
+  redlock-5: *participant
+
+networks:
+  default:
+    internal: true

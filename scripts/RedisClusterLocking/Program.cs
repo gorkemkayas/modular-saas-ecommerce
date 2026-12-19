@@ -85,7 +85,7 @@ foreach (var (primary, key) in keysByPrimary)
     Require(initialExpiration.HasValue, "The winning lock must have an expiry.");
     var initialToken = await databaseB.StringGetAsync(key.Value);
     Require(initialToken.HasValue, "The winning lock must have a token.");
-    Require(await winner.TryRenewAsync(), "The owner must be able to renew the lock.");
+    Require(await ((IManuallyRenewableDistributedLockHandle)winner).TryRenewAsync(), "The owner must be able to renew the lock.");
     Require(await databaseB.KeyExpireTimeAsync(key.Value) > initialExpiration,
         "Renewal must extend the expiry.");
     Require(await databaseB.StringGetAsync(key.Value) == initialToken,
@@ -112,7 +112,7 @@ var newOwnerToken = await databaseB.StringGetAsync(expiringKey.Value);
 var newOwnerExpiration = await databaseB.KeyExpireTimeAsync(expiringKey.Value);
 Require(newOwnerToken.HasValue && newOwnerExpiration.HasValue,
     "The new owner must have a token and expiry.");
-Require(!await expiredHandle.TryRenewAsync() && expiredHandle.IsOwnershipLost,
+Require(!await ((IManuallyRenewableDistributedLockHandle)expiredHandle).TryRenewAsync() && expiredHandle.IsOwnershipLost,
     "Stale renewal must report ownership loss.");
 await expiredHandle.DisposeAsync();
 Require(await databaseB.StringGetAsync(expiringKey.Value) == newOwnerToken,

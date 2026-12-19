@@ -1064,15 +1064,17 @@ A successful acquisition therefore does not guarantee that overlapping execution
 
 For correctness-critical resources, evaluate fencing tokens and authoritative concurrency checks enforced by the resource being protected.
 
-### 19.4. Redlock
+### 19.4. RedLock.net
 
-Issue #37 requires an isolated, experimental Redlock implementation and evaluation using independent Redis instances. Production adoption requires a separate architectural decision.
+Issue #37 uses [RedLock.net](https://github.com/samcook/RedLock.net) for experimental quorum-based locking. Infrastructure owns the factory, connections, configuration and adapter. Use five independent Redis instances outside the caching cluster. Five containers on one host share a failure domain.
 
-Do not assume that the primary and replica nodes of a Redis Cluster constitute independent Redlock participants for the same resource.
+RedisCluster is the default. RedLockNet requires explicit selection. Keep every client for a resource on the same provider. The adapter delegates acquisition, automatic extension and release to RedLock.net 2.3.2. Acquisition requires at least three grants and positive validity after elapsed time and drift. Quorum acquisition does not establish consensus.
 
-Redis Cluster and Redlock address different architectural concerns.
+All handles support asynchronous disposal and observed ownership loss. The Cluster handle implements the optional `IManuallyRenewableDistributedLockHandle` capability. RedLock.net automatically extends the lease and exposes no manual renewal operation.
 
-Do not use the experimental implementation for production coordination without evaluating its deployment model, assumptions, benefits, and failure limitations.
+The adapter stops automatic extension on observed loss and never clears that observation. The library can recreate missing keys during extension. Sampling may miss a transient loss, especially across process pauses. Retain authoritative resource checks.
+
+See [RedLock.net operations and limitations](RedLockNet.md) for configuration, verification, migration and rollback. Production adoption requires a separate architectural decision.
 
 ### 19.5. Initial Use Cases
 
@@ -1804,7 +1806,7 @@ The following decisions require source inspection, implementation experiments, o
 - Concurrent cache population consistency strategy.
 - Early refresh implementation.
 - Distributed lock lease and renewal policies.
-- Whether the experimental Redlock implementation should be adopted in production.
+- Whether the experimental RedLock.net provider should be adopted in production.
 - Whether caching and coordination workloads require separate Redis deployments.
 - Redis memory and eviction configuration.
 - Redis persistence requirements.

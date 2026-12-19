@@ -6,10 +6,10 @@
 | --- | --- |
 | Initiative | Distributed Caching Infrastructure |
 | Overall Status | In Progress |
-| Current Phase | Phase 06 — Backplane Reliability and Consistency |
-| Current Issue | #35 |
-| Current Task | Verified key-based backplane scope accepted by the developer and ready for pull request review. |
-| Last Updated | 2026-12-16 |
+| Current Phase | Phase 08 — RedLock.net Integration and Evaluation |
+| Current Issue | #37 |
+| Current Task | Review the pull request for the experimental RedLock.net provider. |
+| Last Updated | 2026-12-19 |
 
 The distributed caching architecture and implementation plan have been prepared, reconciled with the thirteen-issue roadmap, and reviewed against the current repository.
 
@@ -49,8 +49,8 @@ Keep this document concise and relevant to the current implementation state.
 | 04 | [#33](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/33) | Cluster Failover and Resharding | Verified |
 | 05 | [#34](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/34) | Redis Pub/Sub Backplane | Routing, stale L1 baseline, notification delivery, and the local key eviction candidate verified. Receiver-side tag eviction is deferred. |
 | 06 | [#35](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/35) | Backplane Reliability | Key-based scope verified. Receiver-side tag eviction and stale factory mitigation deferred. |
-| 07 | [#36](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/36) | Distributed Locking | In Progress |
-| 08 | [#37](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/37) | Redlock | Not Started |
+| 07 | [#36](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/36) | Distributed Locking | Completed (issue closed) |
+| 08 | [#37](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/37) | RedLock.net Integration and Evaluation | Verified in isolated tests, closure approved |
 | 09 | [#38](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/38) | Distributed Stampede Protection | Not Started |
 | 10 | [#39](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/39) | Event-Driven Cache Invalidation | Not Started |
 | 11 | [#40](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/40) | Distributed Rate Limiting | Not Started |
@@ -136,7 +136,7 @@ Proposed decisions must not be recorded as approved decisions before approval.
 | OPEN-009 | #30 | Container-based client topology selected and verified on the shared Redis Compose network; host-based access is outside the selected development topology. | Resolved |
 | OPEN-010 | #32–#35 | Restrict initial caching to one instance or document an acceptable stale-data policy until cross-instance invalidation and recovery are verified. | Open |
 | OPEN-011 | #35 | A factory that captured an old value can repopulate both L1 and Redis after the subscriber processes a key invalidation. Session 034 verifies the race. | Reproduced. Mitigation deferred to a future HybridCache extension library. |
-| OPEN-012 | #37 | Decide separately whether the required experimental Redlock implementation is suitable for production use. | Open |
+| OPEN-012 | #37 | Decide separately whether the experimental RedLock.net provider is suitable for production use. | Open |
 
 These entries are known design questions, reported discrepancies, or verification gaps. They do not necessarily block the current phase.
 
@@ -735,9 +735,39 @@ The updated probe built with zero warnings and errors. The late-renewal regressi
 
 ---
 
+### Session 054 — Issue #37 scope revision (2026-12-19)
+
+Confirmed #36 is closed. The developer selected RedLock.net for #37. Updated the GitHub issue, architecture and Phase 08 plan. Production use remains open under OPEN-012.
+
+This session covered planning only. No dependency was added and no provider behavior was verified.
+
+---
+
+### Session 055 — RedLock.net feasibility review (2026-12-19)
+
+[NuGet](https://www.nuget.org/packages/RedLock.net/2.3.2) and the [upstream default branch](https://github.com/samcook/RedLock.net/commits/master/) showed no release or commit after 2022-04-13. Treat maintenance as a risk. No package was added to the repository.
+
+A temporary net10.0 console project with RedLock.net 2.3.2 and StackExchange.Redis 3.4.35 built cleanly using SDK 10.0.116. Two runs against five isolated Redis 8.2.11 containers used a two-second lease. Acquisition, contention, three automatic extensions and reacquisition after disposal succeeded. Deleting all keys led to recreation of all five. Replacing three tokens forced Conflicted (2/5). Removing the replacements returned the same handle to Acquired (5/5). This matches the [extension script](https://github.com/samcook/RedLock.net/blob/release-2.3.2/RedLockNet.SERedis/Lua/Extend.lua) and [timer](https://github.com/samcook/RedLock.net/blob/release-2.3.2/RedLockNet.SERedis/RedLock.cs#L301-L355).
+
+These were isolated probes, not host integration tests or network failures. Polling can miss a transient loss. Repository integration, cancellation and outage behavior remain unverified.
+
+---
+
+### Session 056 — Issue #37 implementation and verification (2026-12-19)
+
+Added the opt-in RedLock.net 2.3.2 adapter, validated settings, independent connections, isolated Compose profile and [operations guide](RedLockNet.md). RedisCluster remains the default. Manual renewal moved to a separate capability interface. Updated the Cluster probe callers. Detected loss is terminal and stops automatic renewal. Sampling cannot rule out unobserved gaps.
+
+- `dotnet build src/Host/ECommerce.API --no-restore` passed with zero errors and warnings.
+- API unit test filter `FullyQualifiedName~Lock|FullyQualifiedName~CachingServiceCollectionExtensionsTests` passed 22/22. The full API unit suite reported 239 passed, 14 failed and 21 skipped. A separate export of HEAD reported 228 passed, 14 failed and 21 skipped. The same 14 Storefront slug cases failed in both.
+- `bash scripts/RedLockNet/verify.sh` passed on five isolated Redis 8.2.11 containers. Verified contention, tenant separation, automatic extension, replacement token protection, terminal detected loss, release, delayed write timeout and cancellation cleanup. Three live participants granted the lease. Two live participants failed and retained no partial keys.
+- The isolated [Cluster lifecycle probe](RedisCluster.md#distributed-lock-lifecycle-check) passed all 13 checks. `python3 scripts/RedisClusterLocking/failover.py` reproduced both retained and lost leases after promotion as expected.
+- Test projects were torn down. No deployment or production verification. Arbitrary partitions, process suspension and restart risks are documented analysis. OPEN-012 remains open.
+
+---
+
 ## 9. Next Action
 
-Review the pull request for the accepted key-based scope. Keep the issue open until review and the developer's closure decision.
+Review the #37 pull request and CI results before merging. Production adoption remains a separate decision.
 
 ### Store information dependency mapping
 

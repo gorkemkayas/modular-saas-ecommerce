@@ -11,7 +11,17 @@ public static class DistributedLockingServiceCollectionExtensions
     {
         services.AddOptions<DistributedLockOptions>()
             .Bind(configuration.GetSection(DistributedLockOptions.SectionName))
-            . Validate(
+            .Validate(options => options.Provider is "RedisCluster" or "RedLockNet",
+                "DistributedLocking:Provider must be RedisCluster or RedLockNet.")
+            .Validate(options => options.Provider != "RedLockNet" ||
+                configuration.GetValue<bool>("Caching:Redis:Enabled") &&
+                options.RedLockNet.HasIndependentEndpoints(
+                    configuration.GetSection("Caching:Redis:Endpoints").Get<string[]>() ?? []) &&
+                !string.IsNullOrWhiteSpace(options.RedLockNet.Password) &&
+                options.RedLockNet.TimeoutMilliseconds is >= 1 and <= 60000 &&
+                options.LeaseDuration.TotalMilliseconds is >= 10 and <= int.MaxValue,
+                "DistributedLocking:RedLockNet requires enabled Redis caching, five distinct non-cache host:port endpoints, a password, a 1–60000 ms timeout and a 10–2147483647 ms lease.")
+            .Validate(
                 options => options.LeaseDuration >= TimeSpan.FromMilliseconds(1) &&
                            options.LeaseDuration < TimeSpan.MaxValue,
                 "DistributedLocking:LeaseDuration must be at least 1 millisecond and less than TimeSpan.MaxValue.")

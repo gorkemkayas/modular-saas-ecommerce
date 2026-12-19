@@ -85,7 +85,10 @@ public static class CachingServiceCollectionExtensions
 
         });
 
-        services.AddSingleton<IDistributedLockService, RedisDistributedLockService>();
+        if (configuration[$"{DistributedLockOptions.SectionName}:Provider"] == "RedLockNet")
+            services.AddSingleton<IDistributedLockService, RedLockNetDistributedLockService>();
+        else
+            services.AddSingleton<IDistributedLockService, RedisDistributedLockService>();
 
         if (backplaneEnvironmentName is not null)
         {
