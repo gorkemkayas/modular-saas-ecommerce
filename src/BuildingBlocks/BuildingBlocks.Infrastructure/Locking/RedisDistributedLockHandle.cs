@@ -3,7 +3,7 @@ using BuildingBlocks.Application.Abstractions.Locking;
 
 namespace BuildingBlocks.Infrastructure.Locking;
 
-internal sealed class RedisDistributedLockHandle : IDistributedLockHandle
+internal sealed class RedisDistributedLockHandle : IManuallyRenewableDistributedLockHandle
 {
     private readonly RedisDistributedLockService _service;
     private readonly DistributedLockKey _key;

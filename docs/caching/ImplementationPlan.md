@@ -179,7 +179,7 @@ Each pull request should:
 | 05 | #34 | Distributed Cache Invalidation Backplane | #32 |
 | 06 | #35 | Backplane Reliability and Consistency | #34 |
 | 07 | #36 | Redis Cluster-Based Distributed Locking | #31 |
-| 08 | #37 | Redlock Implementation and Evaluation | #36 |
+| 08 | #37 | RedLock.net Integration and Evaluation | #36 |
 | 09 | #38 | Distributed Cache Stampede Protection | #32, #35, #36 |
 | 10 | #39 | Event-Driven Cache Invalidation | #32, #35 |
 | 11 | #40 | Distributed Rate Limiting | #31 |
@@ -712,83 +712,54 @@ Preserve existing PostgreSQL advisory locks.
 
 ---
 
-# Phase 08 — Redlock Implementation and Evaluation
+# Phase 08 — RedLock.net Integration and Evaluation
 
-**GitHub Issue:** [#37 — Implement and evaluate the Redlock algorithm](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/37)
+**GitHub Issue:** [#37 — Integrate and evaluate RedLock.net for quorum-based distributed locking](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/37)
 
 **Dependencies:** #36
 
 ## Objective
 
-Implement and evaluate quorum-based distributed locking as an educational and experimental alternative to single-key Redis Cluster locking.
+Integrate [RedLock.net](https://github.com/samcook/RedLock.net) as an experimental Infrastructure provider and compare its behavior under failure with the Redis Cluster provider from #36. Delegate the Redlock algorithm to the library.
 
 ## Implementation Tasks
 
 | ID | Task |
 | --- | --- |
-| P08-T01 | Configure five independent Redis instances. |
-| P08-T02 | Implement Redlock using the existing locking abstraction. |
-| P08-T03 | Manage independent Redis connections. |
-| P08-T04 | Generate unique ownership tokens. |
-| P08-T05 | Implement parallel acquisition across Redis instances. |
-| P08-T06 | Validate majority-based acquisition. |
-| P08-T07 | Measure elapsed acquisition time using a monotonic clock. |
-| P08-T08 | Calculate remaining lease validity with clock drift margin. |
-| P08-T09 | Implement ownership-aware cleanup after unsuccessful acquisition. |
-| P08-T10 | Configure timeouts, retries and jitter. |
-| P08-T11 | Implement quorum-based renewal. |
-| P08-T12 | Implement ownership-aware release across all instances. |
-| P08-T13 | Test concurrent acquisition, partial failures and quorum loss. |
-| P08-T14 | Evaluate network partitions, process pauses and restart scenarios. |
-| P08-T15 | Evaluate resource-enforced fencing tokens. |
-| P08-T16 | Compare the implementation with RedLock.net. |
-| P08-T17 | Document assumptions, limitations and trade-offs. |
+| P08-T01 | Check maintenance, target framework and StackExchange.Redis compatibility. Record the selected package version and review its renewal and release scripts. |
+| P08-T02 | Configure five independent Redis instances in an isolated development Compose profile outside the caching cluster. Document startup and teardown. |
+| P08-T03 | Design how callers select providers and observe ownership loss. Resolve automatic versus manual renewal before changing any public contract. |
+| P08-T04 | Register the adapter through DI with validated options, reusable connections and factory disposal. Preserve tenant and store key isolation. |
+| P08-T05 | Map acquisition timeouts, cancellation and retry settings. Document jitter, in-flight commands and any limits on cancellation. |
+| P08-T06 | Verify parallel acquisition, token ownership, majority calculation, elapsed time and drift allowance against the selected version. |
+| P08-T07 | Test contention, partial failures, failed acquisition cleanup, delayed responses and ownership-aware release with real Redis. |
+| P08-T08 | Exercise automatic renewal across lease periods, quorum loss and recovery. Check whether extension can recreate expired keys. |
+| P08-T09 | Evaluate network partitions, process pauses, restarts and the limits of failure detection. Distinguish tested outcomes from analysis. |
+| P08-T10 | Compare both providers and document resource-enforced fencing, database concurrency controls and remaining risks. |
 
 ## Implementation Guidance
 
-Redlock participants must be independent Redis instances.
-
-Do not use the primary and replica nodes of the application caching cluster as independent Redlock participants.
-
-Use an isolated development Compose profile or another explicitly selected configuration.
-
-Acquisition requires both a majority of successful instances and positive remaining lease validity.
-
-Failed acquisition must trigger ownership-aware cleanup across all participants, including instances whose response was uncertain.
-
-Evaluate delayed command execution, clock behavior, process pauses and restart-related risks.
-
-Lease renewal must not revive an already lost or expired lease.
-
-Do not describe quorum acquisition as a consensus protocol.
-
-Redlock remains an experimental coordination mechanism unless its production use is explicitly approved.
+Follow [Architecture section 19.4](Architecture.md#194-redlocknet). Use the selected version's source and real Redis tests to evaluate library behavior. Report any unmet requirement before relaxing the shared contract.
 
 ## Expected Deliverables
 
-- Five independent Redis participants.
-- Redlock implementation behind the shared abstraction.
-- Quorum acquisition and renewal logic.
-- Ownership-aware release and cleanup.
-- Failure scenario tests.
-- Comparison with Redis Cluster locking and RedLock.net.
+- Isolated Compose profile, provider adapter and configuration examples.
+- Integration tests and a comparison with Redis Cluster locking that includes failure scenarios and operational limitations.
 
 ## Acceptance Criteria
 
-- Acquisition requires a majority and positive remaining validity.
-- Acquisition can succeed with two unavailable participants when timing requirements are satisfied.
-- Acquisition fails without a majority.
-- Failed acquisitions trigger ownership-aware cleanup.
-- Non-owning clients cannot release or renew locks.
-- Renewal failure is detectable.
-- Cluster-based locking and Redlock can be selected through the shared abstraction.
-- Failure assumptions and remaining safety risks are documented.
+- Configuration selects either provider behind an application-facing abstraction. Library types stay in Infrastructure. Existing Cluster behavior and tests are preserved.
+- Integration tests demonstrate acquisition with two unavailable participants when timing permits, failure with three unavailable, and contention between independent clients. Success requires at least three grants and positive remaining validity.
+- Tests verify cleanup after failed acquisition and that stale clients cannot release or extend another owner's key. Document cleanup limits for unreachable participants and delayed commands.
+- Tests cover successful automatic extension and renewal failure. Callers can detect observed ownership loss and stop relying on the handle. A later extension cannot clear a reported loss.
+- The adapter never reports an unperformed manual renewal as successful. Document any undetectable lease gaps and key recreation behavior.
+- Repeatable tests cover tenant isolation, timeout, cancellation and disposal. Record commands, results, configuration and failure assumptions for the selected version.
 
 ## Out of Scope
 
-- Production adoption without an architectural decision.
-- Claims of strict mutual exclusion under every failure scenario.
-- Replacement of authoritative business concurrency mechanisms.
+- A custom Redlock algorithm or a fork of the library.
+- Production adoption or replacement of authoritative business concurrency controls.
+- Claims of consensus, uninterrupted ownership or strict mutual exclusion.
 
 ---
 
@@ -841,7 +812,7 @@ Handle concurrent invalidation and expired lock ownership.
 
 Do not serialize operations for unrelated cache keys.
 
-Redlock integration may be evaluated using Phase 08 results but is not a mandatory dependency for the basic implementation.
+RedLock.net integration may be evaluated using Phase 08 results but is not a mandatory dependency for the basic implementation.
 
 ## Expected Deliverables
 
@@ -1306,7 +1277,7 @@ flowchart TD
     P34["#34 Backplane"]
     P35["#35 Backplane Reliability"]
     P36["#36 Distributed Locking"]
-    P37["#37 Redlock"]
+    P37["#37 RedLock.net"]
     P38["#38 Stampede Protection"]
     P39["#39 Event-Driven Invalidation"]
     P40["#40 Rate Limiting"]
@@ -1458,15 +1429,9 @@ Architecture.md references this thirteen-phase roadmap for the current GitHub is
 
 The original GitHub Issue #32 requires short-lived caching of missing resources. On 2026-12-13 the team deferred this requirement for Phase 03. No measurements currently justify the additional expiration and creation-invalidation logic. Keep negative caching disabled and disclose the unmet criterion in the pull request. Reconsider it if repeated lookups for missing resources cause measurable database load.
 
-### 9.3. Redlock
+### 9.3. RedLock.net
 
-Issue #37 explicitly requires Redlock implementation and evaluation.
-
-The initial architecture treats Redlock adoption as an open decision.
-
-Implement Redlock as an isolated educational and experimental mechanism.
-
-Production adoption remains a separate architectural decision.
+Issue #37 uses RedLock.net for experimental quorum-based locking. Production adoption remains a separate architectural decision.
 
 ### 9.4. Early Refresh
 
