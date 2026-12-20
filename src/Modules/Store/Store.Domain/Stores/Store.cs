@@ -1,11 +1,24 @@
-﻿using Store.Domain.Abstractions;
+﻿using BuildingBlocks.Domain.Events;
+using Store.Domain.Events;
+using Store.Domain.Abstractions;
 using Store.Domain.Exceptions;
 using Store.Domain.ValueObjects;
 
 namespace Store.Domain.Stores
 {
-    public sealed class Store : IAggregateRoot
+    public sealed class Store : IAggregateRoot, IHasDomainEvents
     {
+        private readonly List<StoreChangedDomainEvent> _changes = [];
+
+        IReadOnlyCollection<IDomainEvent> IHasDomainEvents.DomainEvents => _changes.AsReadOnly();
+
+        void IHasDomainEvents.ClearDomainEvents() => _changes.Clear();
+
+        private void RecordChange(StoreChange kind)
+        {
+            _changes.Add(new StoreChangedDomainEvent(Guid.NewGuid(), DateTime.UtcNow, Id, TenantId, kind));
+        }
+
         public Guid Id { get; private set; }
         public Guid TenantId { get; private set; }
         public string Name { get; private set; } = default!;
@@ -139,6 +152,7 @@ namespace Store.Domain.Stores
             LoginPageImageUrl = loginPageImageUrl?.Trim();
             RegisterPageImageUrl = registerPageImageUrl?.Trim();
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(StoreChange.ProfileUpdated);
         }
 
         public void ChangeSlug(Slug newSlug)
@@ -150,6 +164,7 @@ namespace Store.Domain.Stores
 
             Slug = newSlug;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(StoreChange.SlugChanged);
         }
 
         public void Publish()
@@ -161,6 +176,7 @@ namespace Store.Domain.Stores
 
             IsPublished = true;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(StoreChange.Published);
         }
 
         public void Unpublish()
@@ -169,6 +185,7 @@ namespace Store.Domain.Stores
 
             IsPublished = false;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(StoreChange.Unpublished);
         }
 
         public void Suspend()
@@ -178,6 +195,7 @@ namespace Store.Domain.Stores
             Status = StoreStatus.Suspended;
             IsPublished = false;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(StoreChange.Suspended);
         }
 
         public void Activate()
@@ -187,6 +205,7 @@ namespace Store.Domain.Stores
 
             Status = StoreStatus.Active;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(StoreChange.Activated);
         }
 
         public void Archive()
@@ -194,6 +213,15 @@ namespace Store.Domain.Stores
             Status = StoreStatus.Archived;
             IsPublished = false;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(StoreChange.Archived);
+        }
+
+        public void MarkPendingStoreForDeletion()
+        {
+            if (Status != StoreStatus.PendingPayment)
+                throw new InvalidStoreStatusException("Only pending stores can be removed after payment failure.");
+
+            RecordChange(StoreChange.PendingStoreDeleted);
         }
 
         private void EnsureNotArchived()

@@ -1,11 +1,28 @@
-﻿using Catalog.Domain.Common;
+﻿using BuildingBlocks.Domain.Events;
+using Catalog.Domain.Events;
+using Catalog.Domain.Common;
 using Catalog.Domain.Exceptions;
 using Catalog.Domain.ValueObjects;
 
 namespace Catalog.Domain.Entities
 {
-    public sealed class Category : IAggregateRoot
+    public sealed class Category : IAggregateRoot, IHasDomainEvents
     {
+        private readonly List<CategoryChangedDomainEvent> _changes = [];
+
+        IReadOnlyCollection<IDomainEvent> IHasDomainEvents.DomainEvents => _changes.AsReadOnly();
+
+        void IHasDomainEvents.ClearDomainEvents() => _changes.Clear();
+
+        private void RecordChange(CategoryChange kind)
+        {
+            // Several fields can change together in a single unit of work.
+            if (_changes.Any(change => change.Kind == kind))
+                return;
+
+            _changes.Add(new CategoryChangedDomainEvent(Guid.NewGuid(), DateTime.UtcNow, StoreId, Id, kind));
+        }
+
         public Guid Id { get; private set; }
         public Guid StoreId { get; private set; }
         public string Name { get; private set; } = default!;
@@ -63,7 +80,9 @@ namespace Catalog.Domain.Entities
             Guid? parentCategoryId = null,
             int sortOrder = 0)
         {
-            return new Category(Guid.NewGuid(), storeId, name, slug, description, imageUrl, parentCategoryId, sortOrder);
+            var category = new Category(Guid.NewGuid(), storeId, name, slug, description, imageUrl, parentCategoryId, sortOrder);
+            category.RecordChange(CategoryChange.Created);
+            return category;
         }
 
         public void Rename(string name)
@@ -73,24 +92,28 @@ namespace Catalog.Domain.Entities
 
             Name = name.Trim();
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(CategoryChange.Updated);
         }
 
         public void ChangeSlug(Slug slug)
         {
             Slug = slug;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(CategoryChange.Updated);
         }
 
         public void ChangeDescription(string? description)
         {
             Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(CategoryChange.Updated);
         }
 
         public void ChangeImageUrl(string? imageUrl)
         {
             ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(CategoryChange.Updated);
         }
 
         public void ChangeParent(Guid? parentCategoryId)
@@ -103,12 +126,14 @@ namespace Catalog.Domain.Entities
 
             ParentCategoryId = parentCategoryId;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(CategoryChange.ParentChanged);
         }
 
         public void SetSortOrder(int sortOrder)
         {
             SortOrder = sortOrder;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(CategoryChange.Updated);
         }
 
         public void Activate()
@@ -118,6 +143,7 @@ namespace Catalog.Domain.Entities
 
             IsActive = true;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(CategoryChange.Activated);
         }
 
         public void Deactivate()
@@ -127,6 +153,7 @@ namespace Catalog.Domain.Entities
 
             IsActive = false;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(CategoryChange.Deactivated);
         }
     }
 }

@@ -127,7 +127,7 @@ public sealed partial class CatalogCacheIntegrationTests
         Assert.IsGreaterThan(0, coldReader.GetRequiredService<ReadCounter>().Count);
     }
 
-    private static ServiceProvider BuildProvider(string localExpiration, string distributedExpiration)
+    private static ServiceProvider BuildProvider(string localExpiration, string distributedExpiration, string? environment = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -144,7 +144,7 @@ public sealed partial class CatalogCacheIntegrationTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(new CacheKey("integration-test"));
-        services.AddCachingInfrastructure(configuration);
+        services.AddCachingInfrastructure(configuration, environment);
         services.AddCatalogInfrastructure(configuration);
         services.AddSingleton<ReadCounter>();
         services.AddDbContext<CatalogDbContext>(

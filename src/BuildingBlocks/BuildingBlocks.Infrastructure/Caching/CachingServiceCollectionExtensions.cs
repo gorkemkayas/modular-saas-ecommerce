@@ -55,7 +55,9 @@ public static class CachingServiceCollectionExtensions
         var healthChecks = services.AddHealthChecks();
 
         services.AddHybridCache();
-        services.AddSingleton<ICacheService,HybridCacheService>();
+        services.AddSingleton<HybridCacheService>();
+        services.AddSingleton<ICacheService>(sp => sp.GetRequiredService<HybridCacheService>());
+        services.AddSingleton<IDistributedCacheInvalidator>(sp => sp.GetRequiredService<HybridCacheService>());
 
         if (!configuration.GetValue<bool>($"{RedisOptions.SectionName}:Enabled"))
             return services;

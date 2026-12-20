@@ -220,6 +220,8 @@ namespace ECommerce.API.Extensions.UnitTests
         private static Mock<IConfiguration> CreateConfigurationMock()
         {
             var configuration = new Mock<IConfiguration>();
+            configuration.Setup(c => c.GetSection("Modules:Store:Outbox:Enabled"))
+                .Returns(Mock.Of<IConfigurationSection>());
             configuration.Setup(c => c.GetSection(AdminStoreInfoCacheOptions.SectionName))
                 .Returns(Mock.Of<IConfigurationSection>());
             return configuration;

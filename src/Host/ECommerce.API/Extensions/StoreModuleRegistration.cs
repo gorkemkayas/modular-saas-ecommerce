@@ -1,4 +1,8 @@
 ﻿using BuildingBlocks.Application.Abstractions.Caching;
+using BuildingBlocks.Infrastructure.Messaging.Outbox;
+using BuildingBlocks.Messaging.Abstractions.Publishing;
+using BuildingBlocks.Messaging.RabbitMQ.Consuming;
+using BuildingBlocks.Messaging.RabbitMQ.DependencyInjection;
 using ECommerce.API.ExceptionHandlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -7,12 +11,14 @@ using Microsoft.Extensions.Options;
 using Store.Application.Abstractions;
 using Store.Application.Caching;
 using Store.Application.Stores.Caching;
+using Store.Contracts.IntegrationEvents;
 using Store.Contracts;
 using Store.Domain.Stores;
 using Store.Infrastructure.Integrations;
+using Store.Infrastructure.Messaging;
 using Store.Infrastructure.Options;
-using Store.Infrastructure.Persistance;
 using Store.Infrastructure.Persistance.Repositories;
+using Store.Infrastructure.Persistance;
 
 namespace ECommerce.API.Extensions
 {
@@ -22,6 +28,19 @@ namespace ECommerce.API.Extensions
        this IServiceCollection services,
        IConfiguration configuration)
         {
+            services.AddScoped<IIntegrationMessageReceiver<StoreCacheInvalidationConsumerIdentity>,
+                StoreCacheInvalidationReceiver>();
+            services.AddRabbitMqConsumer<StoreCacheInvalidationConsumerIdentity>(
+                configuration, "Modules:Store:CacheInvalidationConsumer",
+                StoreChangedIntegrationEvent.EventType);
+            services.AddOptions<RabbitMqConsumerOptions<StoreCacheInvalidationConsumerIdentity>>()
+                .Validate(options => !options.Enabled || configuration.GetValue<bool>("Caching:Redis:Enabled"),
+                    "Store cache invalidation requires Redis.");
+
+            if (configuration.GetValue<bool>("Modules:Store:Outbox:Enabled"))
+                services.AddModuleOutbox<StoreDbContext, StoreOutboxPublisherIdentity>(
+                    configuration, "Modules:Store:Outbox");
+
             services.AddExceptionHandler<StoreExceptionHandler>();
             services.Configure<StoreDatabaseOptions>(
                 configuration.GetSection(StoreDatabaseOptions.SectionName));
