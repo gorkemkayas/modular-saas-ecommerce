@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Store.Contracts.IntegrationEvents;
 using BuildingBlocks.Application.Abstractions.Caching;
 using BuildingBlocks.Infrastructure.Caching;
 using DotNet.Testcontainers.Builders;
@@ -98,6 +100,20 @@ public sealed class AdminStoreInfoInvalidationTests
 
         Assert.AreEqual(StoreStatus.PendingPayment, (await ReadAsync(provider, pendingTenantId))?.Status);
         await VerifyWriteAsync(provider, redis, pendingTenantId, otherKey, new DeletePendingStoreCommand(pendingTenantId), null);
+
+        await using var verification = provider.CreateAsyncScope();
+        var db = verification.ServiceProvider.GetRequiredService<StoreDbContext>();
+        var messages = await db.OutboxMessages.AsNoTracking().ToListAsync();
+        var changes = messages.Select(row =>
+            JsonSerializer.Deserialize<StoreChangedIntegrationEvent>(row.Payload, JsonSerializerOptions.Web)!).ToList();
+        CollectionAssert.AreEquivalent(Enum.GetValues<StoreChangeKind>(), changes.Select(x => x.Kind).ToArray());
+        foreach (var change in changes)
+        {
+            var expectedTenant = change.Kind == StoreChangeKind.PendingStoreDeleted ? pendingTenantId : tenantId;
+            Assert.AreEqual(expectedTenant, change.TenantId);
+            Assert.AreNotEqual(expectedTenant, change.StoreId);
+            Assert.AreEqual(change.StoreId, messages.Single(x => x.Id == change.Id).StoreId);
+        }
     }
 
     private static async Task VerifyWriteAsync(

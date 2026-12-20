@@ -1,3 +1,7 @@
+using System.Text.Json;
+using Catalog.Contracts.IntegrationEvents;
+using Catalog.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Catalog.Application.Categories.Caching;
 using Catalog.Application.Categories.Commands.ActivateCategory;
 using Catalog.Application.Categories.Commands.ChangeCategoryParent;
@@ -89,6 +93,15 @@ public sealed partial class CatalogCacheIntegrationTests
 
         Assert.IsFalse(await redis.KeyExistsAsync(key));
         Assert.IsTrue((await SendAsync(provider, query)).Single().Children.Single().IsActive);
+
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var payloads = await db.OutboxMessages.Where(x => x.StoreId == storeId).Select(x => x.Payload).ToListAsync();
+        var changes = payloads.Select(x => JsonSerializer.Deserialize<CategoryChangedIntegrationEvent>(
+            x, JsonSerializerOptions.Web)!).ToArray();
+        Assert.HasCount(6, changes);
+        CollectionAssert.AreEquivalent(Enum.GetValues<CategoryChangeKind>(),
+            changes.Where(x => x.CategoryId == childId).Select(x => x.Kind).ToArray());
     }
 
     private static void AddCategoryTestServices(IServiceCollection services)

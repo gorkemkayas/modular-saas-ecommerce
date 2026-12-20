@@ -6,10 +6,10 @@
 | --- | --- |
 | Initiative | Distributed Caching Infrastructure |
 | Overall Status | In Progress |
-| Current Phase | Phase 08 — RedLock.net Integration and Evaluation |
-| Current Issue | #37 |
-| Current Task | Review the pull request for the experimental RedLock.net provider. |
-| Last Updated | 2026-12-19 |
+| Current Phase | Phase 10 — Event-Driven Cache Invalidation |
+| Current Issue | #39 |
+| Current Task | Review verified #39 changes and rollout prerequisites. |
+| Last Updated | 2026-12-20 |
 
 The distributed caching architecture and implementation plan have been prepared, reconciled with the thirteen-issue roadmap, and reviewed against the current repository.
 
@@ -52,7 +52,7 @@ Keep this document concise and relevant to the current implementation state.
 | 07 | [#36](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/36) | Distributed Locking | Completed (issue closed) |
 | 08 | [#37](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/37) | RedLock.net Integration and Evaluation | Verified in isolated tests, closure approved |
 | 09 | [#38](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/38) | Distributed Stampede Protection | Not Started |
-| 10 | [#39](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/39) | Event-Driven Cache Invalidation | Not Started |
+| 10 | [#39](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/39) | Event-Driven Cache Invalidation | Verified in isolated tests, developer review pending |
 | 11 | [#40](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/40) | Distributed Rate Limiting | Not Started |
 | 12 | [#41](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/41) | Observability | Not Started |
 | 13 | [#42](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/42) | Reliability Tests and Benchmarks | Not Started |
@@ -75,13 +75,17 @@ Technical verification does not automatically close a GitHub issue or approve a 
 
 ### Active Phase
 
-Phase 06 — Backplane Reliability and Consistency
+Phase 10 — Event-Driven Cache Invalidation
 
 ### Active Issue
 
-[#35 — Improve cache backplane reliability and consistency](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/35)
+[#39 — Event-driven cache invalidation](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/39)
 
 ### Active Task
+
+Session 059 covers transactional producers, migrations and end-to-end verification. See Architecture section 21.7 before enabling workers.
+
+### Prior backplane verification
 
 The hosted subscriber lifecycle, remote L1 key eviction, subscription recovery, duplicate and out-of-order delivery, and TTL-based recovery from a missed key notification have been verified on standalone Redis. Sessions 027–033 record those results. Session 034 confirms that a factory completing after invalidation can repopulate both L1 and Redis with stale data. Session 035 verifies the existing key invalidation behavior across three API instances.
 
@@ -130,7 +134,7 @@ Proposed decisions must not be recorded as approved decisions before approval.
 | OPEN-003 | #32 | Existing correctness and security concern: public storefront paths use a general store-by-slug lookup without verified publication and suspension checks. Resolve and verify before caching affected responses. | Open |
 | OPEN-004 | #35 | Receiver-side tag eviction must avoid rewriting shared tag metadata or restoring stale L2 data. Key eviction and TTL-based recovery were verified separately. | Deferred to a future HybridCache extension library. |
 | OPEN-005 | #38 | Early refresh requires explicit issue scope approval before implementation. | Open |
-| OPEN-006 | #39 | Select direct consumer processing or durable Inbox processing and reconcile acknowledgement requirements. | Open |
+| OPEN-006 | #39 | Use direct processing with successful removal and backplane publication before success ACK. | Decided in Session 057 |
 | OPEN-007 | #41 | Verify available HybridCache instrumentation for distinguishable L1 and L2 metrics. | Open |
 | OPEN-008 | #33 | Verify evidence for the previously checked failover and application recovery measurement task. | Resolved by new measurements in Session 023 |
 | OPEN-009 | #30 | Container-based client topology selected and verified on the shared Redis Compose network; host-based access is outside the selected development topology. | Resolved |
@@ -765,9 +769,52 @@ Added the opt-in RedLock.net 2.3.2 adapter, validated settings, independent conn
 
 ---
 
+### Session 057 — Direct invalidation prerequisites (2026-12-20)
+
+The developer selected direct processing and immediate post-commit invalidation backed by transactional Outbox recovery. The current 23 command handlers target three keys. No tag is attached to these cached reads.
+
+| Business changes (command names) | Owning key |
+| --- | --- |
+| UpdateProductDetails, ChangeProductSlug, AssignProductCategories, SetProductAttributes, AddVariant, AddProductMedia, ActivateProduct, ArchiveProduct, PublishProduct, UnpublishProduct | Catalog ProductCacheKeys.Detail(StoreId, ProductId) |
+| CreateCategory, UpdateCategory, ChangeCategoryParent, ActivateCategory, DeactivateCategory | Catalog CategoryCacheKeys.Tree(StoreId) |
+| UpdateStoreProfile, ChangeStoreSlug, PublishStore, UnpublishStore, ActivateStore, SuspendStore, ArchiveStore, DeletePendingStore | Store StoreCacheKeys.AdminStoreInfo(TenantId) |
+
+Category assignment affects product details only. A valid empty category tree requires invalidation on creation. Store deletion must retain the tenant ID in the event. Store aggregate identity cannot substitute for that tenant ID.
+
+The infrastructure interface IDistributedCacheInvalidator propagates publication errors and cancellation and rejects missing backplane configuration. Existing post-commit callers retain best-effort publication. The Redis integration test uses two service providers in one process and a standalone Redis container. It checks L2 removal, remote L1 eviction and isolation for the same product ID in another store.
+
+Verification with dotnet test --no-restore passed 20 Catalog and 188 Store application unit tests before implementation, then 32 API caching tests and 9 Catalog cache integration tests. The first integration run failed on a single-hosted-service assumption and an existing Redis TTL assertion. The fixture now starts all registered hosted services. The unchanged TTL assertion passed on rerun and its intermittent failure remains unexplained.
+
+### Session 058 — Integration contracts and direct receivers (2026-12-20)
+
+The approved aggregate-based design uses three v1 contracts and 23 explicit change kinds. Two consumer identities share the existing generic RabbitMQ topology and failure router. The receivers validate envelope and payload identity, time at broker precision, change kind and required IDs. Invalid data triggers permanent failure routing. Invalidation failures propagate to the shared consumer. Both consumers default to disabled. See Architecture section 21.3 for configuration and bindings.
+
+The API test project built with zero errors and warnings. All 37 focused caching tests passed. The full API suite reported 248 passed, 21 skipped and 14 failed. The same 14 StorefrontController failures reproduced on an isolated HEAD export. A temporary harness using isolated RabbitMQ 4.2.9 and Redis 8.2.11 containers verified a consumer on each queue and removal of all three target keys through the real publisher and receivers. This bypassed PostgreSQL and did not exercise retries, DLQ or process crashes.
+
+### Session 059 — Transactional producers and recovery verification (2026-12-20)
+
+Catalog and Store now stage module-specific facts through DomainEventOutboxDbContext and use separate typed publishers, database migrations and shared claim workers. Catalog combines repeated field changes of the same kind per aggregate within a save. Store deletion retains both identifiers. Immediate key removal logs expected Redis errors after commit. The durable receiver still propagates failures. No tag invalidation is needed for the three current representations.
+
+The additive migrations were applied to isolated PostgreSQL databases. EF reported no pending model changes for either module. No persistent developer or production database was migrated. Both consumers and both publisher workers default to disabled. The migrations are required even when processing is disabled. See Architecture section 21.7 for staged activation, backlog handling and rollback.
+
+| Verification | Result |
+| --- | --- |
+| dotnet build ECommerce.slnx -p:NuGetAudit=false | 0 errors, 0 warnings |
+| Catalog application and infrastructure | 20 unit and 16 integration tests passed |
+| Store application, domain and infrastructure | 188 application, 200 domain and 6 integration tests passed |
+| BuildingBlocks RabbitMQ integration | 11 passed |
+| Host cache tests | 38 passed, included in the API unit total |
+| Host API unit suite | 249 passed, 21 skipped, 14 failed. All 14 failure names match the isolated HEAD StorefrontController baseline from Session 058. |
+| Host API integration | 1 passed with PostgreSQL 16, RabbitMQ 4.2.9 and Redis 8.2.11 |
+| git diff --check | Passed |
+
+The module tests cover all 23 change kinds. The Host test applies both migration histories, verifies rollback of both business state and event rows, recovers an expired claim, runs the production processors and direct consumers, and checks L2 and remote L1 eviction with independent service providers. A controlled timeout exercises real broker retry and retry exhaustion to the DLQ. A blocked factory demonstrates the refill race, followed by eviction through a delayed older event. The test also replays a duplicate delivery. These checks do not guarantee exactly-once delivery or prevent stale repopulation.
+
+A temporary multi-process harness additionally killed an isolated Catalog writer after commit and before removal. The independent reader verified stale L1 and L2 were present before starting the publisher worker. A separate consumer removed the keys and the reader fetched the updated PostgreSQL value. This exercised standalone Redis and separate .NET processes on one Docker host. Cluster failover, production load and deployment were outside this run.
+
 ## 9. Next Action
 
-Review the #37 pull request and CI results before merging. Production adoption remains a separate decision.
+Review #39 and the rollout sequence before activation. Monitor pending and failed messages. The stale factory mitigation and receiver-side tag support remain deferred under #35. No GitHub workflow changes were made.
 
 ### Store information dependency mapping
 

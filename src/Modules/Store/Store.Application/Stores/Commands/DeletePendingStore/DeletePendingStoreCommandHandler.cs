@@ -36,6 +36,7 @@ public sealed class DeletePendingStoreCommandHandler : IRequestHandler<DeletePen
         if (store is null || store.Status != StoreStatus.PendingPayment)
             return;
 
+        store.MarkPendingStoreForDeletion();
         _storeRepository.Remove(store);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

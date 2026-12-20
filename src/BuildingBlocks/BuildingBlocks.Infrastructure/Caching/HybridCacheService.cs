@@ -11,7 +11,7 @@ internal sealed class HybridCacheService(
     IOptions<CacheJitterOptions> options,
     ILogger<HybridCacheService> logger,
     ICacheBackplane? backplane = null,
-    CacheBackplaneContext? backplaneContext = null) : ICacheService
+    CacheBackplaneContext? backplaneContext = null) : ICacheService, IDistributedCacheInvalidator
 {
     private readonly double _maxReduction = options.Value.JitterPercentage / 100d;
 
@@ -42,9 +42,31 @@ internal sealed class HybridCacheService(
     private static TimeSpan Shorten(TimeSpan ttl, double reduction) =>
         TimeSpan.FromTicks(ttl.Ticks - (long)(ttl.Ticks * reduction));
 
+    async ValueTask IDistributedCacheInvalidator.InvalidateAsync(string key, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (backplane is null || backplaneContext is null)
+            throw new InvalidOperationException("Distributed invalidation requires a configured cache backplane.");
+
+        await hybridCache.RemoveAsync(key, cancellationToken);
+        await backplane.PublishAsync(CreateMessage(backplaneContext, CacheInvalidationKind.Key, key), cancellationToken);
+    }
+
     public async ValueTask RemoveAsync(string key, CancellationToken cancellationToken = default)
     {
-        await hybridCache.RemoveAsync(key, cancellationToken);
+        // Command handlers have already committed. The durable receiver uses the strict path above.
+        try
+        {
+            await hybridCache.RemoveAsync(key, cancellationToken);
+        }
+        catch (Exception exception) when (exception is RedisException or TimeoutException)
+        {
+            logger.LogWarning("Immediate cache removal failed after commit. Failure type: {FailureType}.",
+                exception.GetType().Name);
+            return;
+        }
+
         await PublishInvalidationAsync(CacheInvalidationKind.Key, key, cancellationToken);
     }
 
@@ -62,12 +84,7 @@ internal sealed class HybridCacheService(
         if (backplane is null || backplaneContext is null)
             return;
 
-        var message = new CacheInvalidationMessage(
-            SchemaVersion: 1,
-            MessageId: Guid.NewGuid(),
-            OriginInstanceId: backplaneContext.InstanceId,
-            Kind: kind,
-            Target: target);
+        var message = CreateMessage(backplaneContext, kind, target);
 
         try
         {
@@ -91,4 +108,9 @@ internal sealed class HybridCacheService(
                 exception.GetType().Name);
         }
     }
+
+    private static CacheInvalidationMessage CreateMessage(
+        CacheBackplaneContext context, CacheInvalidationKind kind, string target) =>
+        new(SchemaVersion: 1, MessageId: Guid.NewGuid(), OriginInstanceId: context.InstanceId,
+            Kind: kind, Target: target);
 }

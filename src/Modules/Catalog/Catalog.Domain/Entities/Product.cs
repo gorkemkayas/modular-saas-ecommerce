@@ -1,12 +1,29 @@
-﻿using Catalog.Domain.Common;
+﻿using BuildingBlocks.Domain.Events;
+using Catalog.Domain.Events;
+using Catalog.Domain.Common;
 using Catalog.Domain.Enums;
 using Catalog.Domain.Exceptions;
 using Catalog.Domain.ValueObjects;
 
 namespace Catalog.Domain.Entities
 {
-    public sealed class Product : IAggregateRoot
+    public sealed class Product : IAggregateRoot, IHasDomainEvents
     {
+        private readonly List<ProductChangedDomainEvent> _changes = [];
+
+        IReadOnlyCollection<IDomainEvent> IHasDomainEvents.DomainEvents => _changes.AsReadOnly();
+
+        void IHasDomainEvents.ClearDomainEvents() => _changes.Clear();
+
+        private void RecordChange(ProductChange kind)
+        {
+            // Several fields can change together in a single unit of work.
+            if (_changes.Any(change => change.Kind == kind))
+                return;
+
+            _changes.Add(new ProductChangedDomainEvent(Guid.NewGuid(), DateTime.UtcNow, StoreId, Id, kind));
+        }
+
         private readonly List<ProductVariant> _variants = new();
         private readonly List<ProductCategory> _categories = new();
         private readonly List<ProductAttributeValue> _attributeValues = new();
@@ -151,18 +168,21 @@ namespace Catalog.Domain.Entities
             ShortDescription = string.IsNullOrWhiteSpace(shortDescription) ? null : shortDescription.Trim();
             Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.DetailsUpdated);
         }
 
         public void ChangeSlug(Slug slug)
         {
             Slug = slug;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.SlugChanged);
         }
 
         public void ChangeBrand(Guid? brandId)
         {
             BrandId = brandId;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.DetailsUpdated);
         }
 
         public void SetSku(Sku sku)
@@ -224,6 +244,7 @@ namespace Catalog.Domain.Entities
 
             ProductStatus = ProductStatus.Active;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.Activated);
         }
 
         public void Archive()
@@ -232,6 +253,7 @@ namespace Catalog.Domain.Entities
             IsPublished = false;
             PublishedAtUtc = null;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.Archived);
         }
 
         public void AddCategory(Guid categoryId, bool isPrimary = false, int sortOrder = 0)
@@ -271,6 +293,7 @@ namespace Catalog.Domain.Entities
             }
 
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.CategoriesAssigned);
         }
 
         public void RemoveCategory(Guid categoryId)
@@ -326,6 +349,7 @@ namespace Catalog.Domain.Entities
 
             _variants.Add(variant);
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.VariantAdded);
 
             return variant;
         }
@@ -356,6 +380,7 @@ namespace Catalog.Domain.Entities
             }
 
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.AttributesChanged);
         }
 
         public void AddMedia(
@@ -386,6 +411,7 @@ namespace Catalog.Domain.Entities
 
             _mediaItems.Add(mediaItem);
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.MediaAdded);
         }
 
         public void Publish()
@@ -421,6 +447,7 @@ namespace Catalog.Domain.Entities
             IsPublished = true;
             PublishedAtUtc = DateTime.UtcNow;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.Published);
         }
 
         public void Unpublish()
@@ -431,6 +458,7 @@ namespace Catalog.Domain.Entities
             IsPublished = false;
             PublishedAtUtc = null;
             UpdatedAtUtc = DateTime.UtcNow;
+            RecordChange(ProductChange.Unpublished);
         }
 
         private static string BuildVariantSignature(IReadOnlyCollection<(Guid attributeDefinitionId, string value)> attributes)

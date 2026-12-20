@@ -1229,27 +1229,23 @@ Reuse existing patterns where appropriate:
 - Dead-letter queues
 - Existing Inbox infrastructure where a durable processing boundary is required
 
-The Catalog and Store modules may require additional producer registration and persistence integration.
+CatalogDbContext and StoreDbContext inherit DomainEventOutboxDbContext. Product, Category and Store record module-owned domain facts. Each context maps its facts to integration events before the same EF Core SaveChangesAsync call persists business changes and Outbox rows. A rollback leaves neither change committed. A pending store deletion records both identifiers before removal. The context rejects a deletion fact without a matching deleted entity.
 
-Inspect their existing domain events and DbContext transaction behavior before introducing Outbox support.
+Catalog coalesces repeated changes of the same kind on one aggregate before a save. Notifications identify representations to refresh and do not provide a history of every intermediate value. No response currently uses tags. The direct receivers rebuild exact keys from validated identifiers. Catalog uses the same commerce StoreId as its queries. Store admin information uses TenantId, independently of the store aggregate ID.
 
 ### 21.3. Integration Events
 
 Prefer business-oriented integration events where they represent meaningful committed facts.
 
-Illustrative event names:
+Catalog and Store use three versioned notification contracts. Each carries an event ID, UTC occurrence time, aggregate identifiers and a numeric change kind. Consumers derive the key locally and never apply state from the event. Preserve existing enum numbers. Deploy receiver support for new kinds before publishing them because unknown kinds are treated as invalid data.
 
-```text
-catalog.product-updated.v1
-catalog.product-published.v1
-catalog.product-archived.v1
-catalog.category-updated.v1
-store.branding-updated.v1
-store.publication-changed.v1
-store.slug-changed.v1
-```
+| Routing key | Consumer queue | Key inputs |
+| --- | --- | --- |
+| catalog.product-changed.v1 | ecommerce.catalog.cache-invalidation | Catalog StoreId and ProductId |
+| catalog.category-changed.v1 | ecommerce.catalog.cache-invalidation | Catalog StoreId for the tree, with CategoryId identifying the changed category |
+| store.store-changed.v1 | ecommerce.store.cache-invalidation | TenantId for admin information, with StoreId identifying the Store aggregate |
 
-These names are proposals and must not be treated as existing contracts.
+The Host registers separate consumer identities under Modules:Catalog:CacheInvalidationConsumer and Modules:Store:CacheInvalidationConsumer. Both default to disabled and require Redis when enabled. Keep queue names distinct. Bindings come from contract constants. Ensure the durable queues and bindings exist before enabling producers. Disabling a consumer stops delivery to that process but leaves its durable queue intact.
 
 Do not create events for every database mutation without identifying an actual invalidation requirement.
 
@@ -1257,7 +1253,7 @@ Cache invalidation mapping should remain the responsibility of the owning cache 
 
 ### 21.4. Durable Processing
 
-The consumer must follow an explicit acknowledgement and recovery strategy.
+Issue #39 uses direct processing. The receiver must await key removal and backplane publication before returning success. The shared RabbitMQ consumer routes failures through confirmed retry or dead-letter publication before settling the original delivery. A Redis publish result does not confirm eviction by every subscriber. The Inbox alternative below is outside this flow.
 
 If processing directly:
 
@@ -1280,11 +1276,13 @@ Repeated invalidation must be safe.
 
 ### 21.5. Local and Distributed Invalidation
 
-A fast post-commit invalidation may reduce the normal stale-data window.
+Keep immediate post-commit invalidation for the existing Catalog and Store writes. Stage the corresponding business event in the same transaction as the change, even when immediate removal is expected to succeed.
 
 Durable Outbox processing provides recovery when the immediate invalidation fails or the application crashes.
 
-Both paths must use a consistent invalidation policy and tolerate repeated execution.
+The fast path logs expected Redis removal and publication failures after commit. The durable receiver propagates failures to RabbitMQ. Both paths use the same key builders. Repeated removal may evict a fresh value and increase database reads. A delayed message cannot restore historical state because the payload contains no cached value.
+
+A factory that captured old state can still repopulate the cache after both paths finish. A subsequent invalidation can evict the refill, but a subsequent event is not guaranteed. Expiration remains a fallback. Redis Pub/Sub can also miss disconnected subscribers. Neither the polling interval nor L1 TTL bounds total staleness across outages, backlog and late fills.
 
 ### 21.6. Ordering
 
@@ -1293,6 +1291,30 @@ RabbitMQ consumers and independent module workers do not guarantee global event 
 Invalidation must not depend on events arriving in exact chronological order.
 
 If future operations update cached data directly, explicit version or revision handling will be required to prevent stale events from overwriting newer values.
+
+### 21.7. Deployment and recovery
+
+1. Apply the additive migrations to separate module databases before deploying writers. Catalog uses `20261220104408_AddCatalogOutbox` and Store uses `20261220104410_AddStoreOutbox`. Both create a local `OutboxMessages` table and three indexes. Configure each module's database connection using the deployment environment. Never point the two workers at the same Outbox table.
+2. Configure Redis, the backplane environment and RabbitMQ. Use an isolated RabbitMQ virtual host per environment. Enable the Catalog and Store consumers first. Check the expected exchange bindings, consumers, retry queues and dead-letter queues before enabling publication. A publisher confirmation cannot prove that every intended queue was bound.
+3. Enable the two Outbox workers. The flags below control hosted processing. **Writes always stage durable rows**, even when workers are disabled. The base configuration disables all four flags. Pending rows will accumulate until workers are started. Plan storage and retention for published rows.
+4. Check pending age, expired claims, failed Outbox rows and both `.dead-letter.queue` queues. The default worker polls every five seconds, with twenty rows per batch and a ten-attempt budget. The configured consumer retry delays are 5, 30, 120 and 600 seconds. Invalid payloads go directly to dead-letter routing. Investigate terminal failures and replay only validated events with their original ID, routing key and UTC timestamp after correcting the cause.
+5. To stop delivery, disable publishers first and drain the queues before disabling consumers. For application rollback, preserve the additive tables and queued work. Downgrading these migrations drops the Outbox tables and can destroy pending messages. Only consider schema rollback after reconciliation and backup.
+
+Example environment overrides for a fully enabled deployment, after topology verification
+
+```text
+Caching__Redis__Enabled=true
+Modules__Catalog__CacheInvalidationConsumer__Enabled=true
+Modules__Store__CacheInvalidationConsumer__Enabled=true
+Modules__Catalog__Outbox__Enabled=true
+Modules__Store__Outbox__Enabled=true
+```
+
+Run the isolated PostgreSQL, RabbitMQ and Redis test with Docker available
+
+```sh
+dotnet test src/Host/tests/ECommerce.API.IntegrationTests
+```
 
 ---
 
