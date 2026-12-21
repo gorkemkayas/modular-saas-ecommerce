@@ -53,7 +53,7 @@ Keep this document concise and relevant to the current implementation state.
 | 08 | [#37](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/37) | RedLock.net Integration and Evaluation | Verified in isolated tests, closure approved |
 | 09 | [#38](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/38) | Distributed Stampede Protection | Not Started |
 | 10 | [#39](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/39) | Event-Driven Cache Invalidation | Verified in isolated tests, developer review pending |
-| 11 | [#40](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/40) | Distributed Rate Limiting | Not Started |
+| 11 | [#40](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/40) | Distributed Rate Limiting | Acceptance criteria verified in focused tests and an isolated Redis Cluster, developer review pending |
 | 12 | [#41](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/41) | Observability | Not Started |
 | 13 | [#42](https://github.com/gorkemkayas/modular-saas-ecommerce/issues/42) | Reliability Tests and Benchmarks | Not Started |
 
@@ -812,7 +812,55 @@ The module tests cover all 23 change kinds. The Host test applies both migration
 
 A temporary multi-process harness additionally killed an isolated Catalog writer after commit and before removal. The independent reader verified stale L1 and L2 were present before starting the publisher worker. A separate consumer removed the keys and the reader fetched the updated PostgreSQL value. This exercised standalone Redis and separate .NET processes on one Docker host. Cluster failover, production load and deployment were outside this run.
 
+### Session 060 — Rate limiting contracts and startup validation
+
+**Issue #40.** Added the provider-independent limiter contracts and typed policy configuration. Endpoints using the same policy and subject will share one bucket stored under one Redis key. The initial subject scopes are tenant, tenant user, and IP. Each enabled policy explicitly selects its failure mode.
+
+The API registers the rate limiting options and their startup validator. Four focused MSTest cases passed using the production registration in an isolated Generic Host. Startup succeeded with the section missing and with a valid policy. It rejected enabled rate limiting without policies and reported all three field errors for an invalid policy. The failure tests observed the exceptions from `StartAsync()` before resolving any options. The standalone API build also passed with zero warnings and errors. Full API startup, request enforcement, and Redis Cluster behavior were outside this verification.
+
+### Session 061 — Lua token bucket
+
+**Issue #40.** Embedded the token bucket script in BuildingBlocks.Infrastructure. One Redis hash stores the fractional token balance and last refill timestamp. The script uses Redis server time to refill and consume one token atomically. Expiration is based on time to full capacity and rejection reports time to the next token. When the stored timestamp is ahead of server time, the script preserves it and adds the clock difference to the wait and expiration calculations.
+
+The focused `TokenBucketScriptTests` integration test passed on standalone Redis 8.2.11. It covered concurrent burst requests, fractional refill, rejection wait, clock rollback handling through a seeded future timestamp, inactivity expiry, and recreation. Cluster routing, script invocation through `IRateLimiter`, and the HTTP pipeline remain unverified. The script rejects an expiration outside its exact integer range before writing to Redis. Align policy validation and .NET wait-duration bounds when integrating it.
+
+### Session 062 — Redis limiter registration
+
+**Issue #40.** The limiter validates the policy and subject before building a key and invoking the Lua script through the existing multiplexer. The API registers the limiter as a singleton when rate limiting and Redis are enabled. Startup validation reports enabled rate limiting with Redis disabled as a configuration error. The key builder uses the Host environment name.
+
+Six focused MSTest cases passed in an isolated Generic Host. They cover disabled registration, valid and invalid options, the Redis configuration prerequisite, and singleton resolution with the existing connection registration. The connection is mocked for these DI tests. A separate standalone Redis check verified allowance, rejection with a retry duration, case-insensitive bucket sharing, invalid inputs, and cancellation before dispatch. Full API startup, HTTP enforcement, Redis outages, and Cluster routing remain unverified.
+
+### Session 063 — Inventory HTTP pilot on Redis Cluster
+
+**Issue #40.** Exercised the Inventory search action through the actual API and its JWT authorization, request context, rate limiting middleware, PostgreSQL query, and a disposable six-node Redis Cluster. The existing development cluster bootstrap refused to change the role of `redis-7004`. Its persistent state was preserved, and the test used an isolated cluster instead. Test JWTs were issued with an ephemeral issuer and signing key for the temporary API processes. The local identity service was outside this run.
+
+With the shipped pilot policy of 20 tokens and 2 tokens per second, the authenticated search returned HTTP 200. A separate run temporarily set the capacity to 2 and the refill rate to 0.2 tokens per second. The same user received HTTP 200 twice, then HTTP 429 with `Retry-After: 5`. An unauthenticated request between the two successful requests returned HTTP 401 and did not consume the test user's allowance. A second authenticated user in the same tenant received HTTP 200 while the first user's bucket was empty. The first user received HTTP 200 again after the wait.
+
+The temporary overrides and containers were removed, the workspace dependencies were returned to their stopped state, and the default `RateLimiting:Enabled` setting remains false. Multi-instance sharing, Redis outage handling, and failover were outside this run.
+
+### Session 064 — Shared allowance, outages, and failover
+
+**Issue #40.** Two API processes on separate loopback ports used the same disposable six-node Redis Cluster. With capacity 5 and a refill rate of 0.01 tokens per second, one request to each process succeeded before a 16-request concurrent burst. Three burst requests succeeded and 13 returned HTTP 429. Both instances returned a bounded `Retry-After` for the exhausted bucket. Separate tenants and users still received HTTP 200.
+
+The test verified the exhausted bucket on the replica, killed its primary, and observed replica 7004 taking ownership from primary 7000. The fail-closed API returned HTTP 503 during the outage and both API processes again returned HTTP 429 for the replicated bucket after promotion. Promotion and application recovery took 7.2 seconds in the final run. Pausing all remaining Redis nodes returned HTTP 200 for `FailOpen` and HTTP 503 for `FailClosed`. Both instances returned HTTP 429 again after recovery.
+
+Losing a different shard made still-connected Redis nodes return `CLUSTERDOWN`. The original code returned HTTP 500 for both policies. The limiter now maps that specific Redis error to `Unavailable` without retrying token consumption. The rerun returned HTTP 200 for `FailOpen` and HTTP 503 for `FailClosed`. Unexpected script errors still propagate.
+
+**Verification.** The 14 focused API unit cases and both standalone Redis integration cases passed. The full API unit suite reported 263 passed, 21 skipped, and 14 failures in the previously documented storefront controller cases. The temporary API processes and Redis resources were removed. The tracked pilot remains disabled.
+
+**Trade-offs.** Each evaluated request incurs one Redis round trip and sends the Lua script body. Redis executes the refill, consumption, and expiry update together on the bucket's slot owner. An idle bucket expires when it would have refilled, limiting idle-key accumulation. The failover test deliberately confirmed replication beforehand. Redis replication is asynchronous, so unreplicated writes can be lost and a promoted replica may restore previously consumed allowance. Timeouts can also leave the outcome uncertain. No production latency benchmark or strict failover enforcement guarantee was established.
+
+### Session 065 — Duration validation and endpoint policy isolation
+
+**Issue #40.** Startup validation rejects rate policies whose capacity and refill rate produce a full-refill duration outside the supported .NET duration range. The Lua script applies the same millisecond limit before writing the hash, including when a backwards clock adjustment adds to the wait. Tests cover extreme and near-limit configuration values and verify that an unsupported Lua duration does not create a bucket.
+
+A repeatable HTTP integration test uses the production rate limiting registration, request context middleware, rate limiting middleware, and a standalone Redis container. It sets a fixed authenticated tenant and user in the test host. Once the first endpoint exhausts its policy, another endpoint with the same policy receives HTTP 429 and a positive `Retry-After`. An endpoint using a different policy still returns HTTP 200 and then exhausts its own bucket independently.
+
+**Verification.** The API build had zero warnings and errors. All 17 focused unit cases and all 3 rate limiting integration tests passed. The final two-API Cluster run again verified shared capacity, tenant and user isolation, outage and recovery behavior, and HTTP 200 and 503 for the respective failure policies on `CLUSTERDOWN`. The test observed promotion and application recovery in 9.0 seconds for the replicated bucket. The full API unit suite reported 266 passed, 21 skipped, and the same 14 documented Storefront failures. Temporary containers and volumes were removed. The default pilot remains disabled.
+
 ## 9. Next Action
+
+For #40, review the verified implementation and pilot configuration before enabling it in a shared environment.
 
 Review #39 and the rollout sequence before activation. Monitor pending and failed messages. The stale factory mitigation and receiver-side tag support remain deferred under #35. No GitHub workflow changes were made.
 

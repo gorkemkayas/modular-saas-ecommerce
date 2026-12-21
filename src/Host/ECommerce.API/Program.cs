@@ -15,6 +15,8 @@ using System.Text.Json.Serialization;
 using System.Data;
 using BuildingBlocks.Application.Abstractions.Caching;
 using BuildingBlocks.Infrastructure.Locking;
+using BuildingBlocks.Infrastructure.RateLimiting;
+using ECommerce.API.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.OpenApi;
 using Microsoft.EntityFrameworkCore;
@@ -91,6 +93,7 @@ try
     builder.Services.AddRequestContexts();
     builder.Services.AddCachingInfrastructure(builder.Configuration,builder.Environment.EnvironmentName);
     builder.Services.AddDistributedLockingOptions(builder.Configuration);
+    builder.Services.AddRateLimitingInfrastructure(builder.Configuration);
     builder.Services.AddSingleton(new CacheKey(builder.Environment.EnvironmentName));
     builder.Services.AddAuthServiceIntegration(builder.Configuration);
     builder.Services.AddMediaStorage(builder.Configuration);
@@ -188,10 +191,18 @@ try
     }
 
     app.UseHttpsRedirection();
+    app.UseRouting();
     app.UseCors("Frontend");
     app.UseAuthentication();
     app.UseRequestContext();
     app.UseAuthorization();
+
+    if (app.Configuration.GetValue<bool>(
+        $"{RateLimitingOptions.SectionName}:{nameof(RateLimitingOptions.Enabled)}"))
+    {
+        app.UseMiddleware<DistributedRateLimitingMiddleware>();
+    }
+
     app.MapControllers();
 
 
