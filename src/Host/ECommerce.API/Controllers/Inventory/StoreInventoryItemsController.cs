@@ -1,6 +1,7 @@
 using BuildingBlocks.Application.Abstractions.Tenancy;
 using BuildingBlocks.Infrastructure.Extensions.Authorization;
 using ECommerce.API.Contracts.Inventory;
+using ECommerce.API.RateLimiting;
 using Inventory.Application.Common.Models;
 using Inventory.Application.InventoryItems.Commands.AddStock;
 using Inventory.Application.InventoryItems.Commands.AdjustStock;
@@ -34,6 +35,7 @@ public sealed class StoreInventoryItemsController : ControllerBase
     }
 
     [HttpGet]
+    [RateLimitPolicy("InventoryRead")]
     [ProducesResponseType(typeof(PagedResult<InventoryItemSummaryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> SearchInventoryItems(
         [FromQuery] SearchInventoryItemsRequest request,
