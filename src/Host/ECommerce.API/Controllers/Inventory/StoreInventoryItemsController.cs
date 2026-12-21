@@ -35,7 +35,7 @@ public sealed class StoreInventoryItemsController : ControllerBase
     }
 
     [HttpGet]
-    [RateLimitPolicy("InventoryRead")]
+    [RateLimitPolicy(ApiRateLimitPolicies.InventoryRead)]
     [ProducesResponseType(typeof(PagedResult<InventoryItemSummaryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> SearchInventoryItems(
         [FromQuery] SearchInventoryItemsRequest request,

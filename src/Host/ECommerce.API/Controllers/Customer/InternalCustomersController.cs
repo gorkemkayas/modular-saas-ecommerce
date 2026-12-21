@@ -4,6 +4,7 @@ using ECommerce.API.Contracts.Customer.Profile;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ECommerce.API.RateLimiting;
 
 namespace ECommerce.API.Controllers.Customer;
 
@@ -21,6 +22,7 @@ public sealed class InternalCustomersController : ControllerBase
     }
 
     [HttpPost("{tenantId:int}/sync")]
+    [RateLimitPolicy(ApiRateLimitPolicies.InternalIntegration)]
     [AllowAnonymous]
     [ProducesResponseType(typeof(Guid), StatusCodes.Status201Created)]
     public async Task<IActionResult> SyncCustomer(

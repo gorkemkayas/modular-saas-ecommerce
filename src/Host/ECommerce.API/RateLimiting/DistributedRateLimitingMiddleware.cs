@@ -3,6 +3,7 @@ using BuildingBlocks.Application.Abstractions.Authentication;
 using BuildingBlocks.Application.Abstractions.RateLimiting;
 using BuildingBlocks.Application.Abstractions.Tenancy;
 using BuildingBlocks.Infrastructure.RateLimiting;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 
@@ -21,15 +22,26 @@ public sealed class DistributedRateLimitingMiddleware(
         ITenantContext tenantContext,
         IRateLimiter limiter)
     {
-        var metadata = context.GetEndpoint()?.Metadata.GetMetadata<RateLimitPolicyAttribute>();
-        if (metadata is null)
+        var endpoint = context.GetEndpoint();
+        var policyName = endpoint?.Metadata.GetMetadata<RateLimitPolicyAttribute>()?.PolicyName;
+        if (policyName is null && endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>() is not null)
+        {
+            policyName = (currentUser.IsAuthenticated, HasTenantUser(currentUser, tenantContext)) switch
+            {
+                (false, _) => ApiRateLimitPolicies.PublicApi,
+                (true, true) => ApiRateLimitPolicies.TenantApi,
+                _ => ApiRateLimitPolicies.TenantlessApi
+            };
+        }
+
+        if (policyName is null)
         {
             await next(context);
             return;
         }
 
-        if (!_policies.TryGetValue(metadata.PolicyName, out var policy))
-            throw new InvalidOperationException($"Rate limit policy '{metadata.PolicyName}' is not configured.");
+        if (!_policies.TryGetValue(policyName, out var policy))
+            throw new InvalidOperationException($"Rate limit policy '{policyName}' is not configured.");
 
         var subject = ResolveSubject(policy.Scope, context, currentUser, tenantContext);
         if (subject is null)
@@ -42,7 +54,7 @@ public sealed class DistributedRateLimitingMiddleware(
         }
 
         var result = await limiter.TryAcquireAsync(
-            new RateLimitRequest(metadata.PolicyName, subject), context.RequestAborted);
+            new RateLimitRequest(policyName, subject), context.RequestAborted);
 
         switch (result)
         {
@@ -72,6 +84,9 @@ public sealed class DistributedRateLimitingMiddleware(
                 throw new InvalidOperationException("Unexpected rate limit result or failure mode.");
         }
     }
+
+    private static bool HasTenantUser(ICurrentUser currentUser, ITenantContext tenantContext) =>
+        tenantContext.TenantId.HasValue && currentUser.UserId is { } userId && userId != Guid.Empty;
 
     private static RateLimitSubject? ResolveSubject(
         RateLimitScope? scope,

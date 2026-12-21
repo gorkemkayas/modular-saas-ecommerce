@@ -6,10 +6,12 @@ using BuildingBlocks.Infrastructure.Extensions.Middleware;
 using BuildingBlocks.Infrastructure.RateLimiting;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
+using ECommerce.API.Extensions;
 using ECommerce.API.RateLimiting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -180,6 +182,98 @@ public sealed class TokenBucketScriptTests(TestContext context)
         await app.StopAsync(cancellationToken);
     }
 
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public async Task ControllerRequests_ApplyDefaultAndExplicitPoliciesUsingTheTrustedClientAddress()
+    {
+        var cancellationToken = context.CancellationToken;
+        await using var redis = CreateRedisContainer();
+        await redis.StartAsync(cancellationToken);
+        using var connection = await ConnectionMultiplexer.ConnectAsync(
+            $"{redis.Hostname}:{redis.GetMappedPublicPort(6379)}");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ReverseProxy:KnownProxies:0"] = "127.0.0.1",
+            ["Caching:Redis:Enabled"] = "true",
+            ["RateLimiting:Enabled"] = "true"
+        });
+        foreach (var (name, scope) in new[]
+        {
+            (ApiRateLimitPolicies.PublicApi, "Ip"),
+            (ApiRateLimitPolicies.TenantlessApi, "Ip"),
+            (ApiRateLimitPolicies.TenantApi, "TenantUser"),
+            (ApiRateLimitPolicies.AuthEntry, "Ip")
+        })
+        {
+            var path = $"RateLimiting:Policies:{name}";
+            builder.Configuration[$"{path}:Capacity"] = "1";
+            builder.Configuration[$"{path}:RefillTokensPerSecond"] = "0.01";
+            builder.Configuration[$"{path}:Scope"] = scope;
+            builder.Configuration[$"{path}:FailureMode"] = "FailClosed";
+        }
+
+        builder.Services.AddControllers().AddApplicationPart(typeof(RateLimitProbeController).Assembly);
+        builder.Services.AddSingleton<IConnectionMultiplexer>(connection);
+        builder.Services.AddRequestContexts();
+        builder.Services.AddProblemDetails();
+        builder.Services.AddRateLimitingInfrastructure(builder.Configuration);
+
+        await using var app = builder.Build();
+        var userId = Guid.NewGuid().ToString("D");
+        app.Use(next => httpContext =>
+        {
+            if (httpContext.Request.Query.ContainsKey("direct"))
+                httpContext.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.60");
+
+            if (httpContext.Request.Query.TryGetValue("tenant", out var tenant))
+            {
+                var identity = new ClaimsIdentity([new Claim("sub", userId)], "IntegrationTest");
+                if (tenant != "none")
+                    identity.AddClaim(new Claim("tenantId", tenant.ToString()));
+                httpContext.User = new ClaimsPrincipal(identity);
+            }
+
+            return next(httpContext);
+        });
+        app.UseTrustedProxyForwarding();
+        app.UseRouting();
+        app.UseRequestContext();
+        app.UseMiddleware<DistributedRateLimitingMiddleware>();
+        app.MapControllers();
+        app.MapGet("/health/live", () => Results.Ok());
+        await app.StartAsync(cancellationToken);
+
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+        async Task AssertStatusAsync(string path, string forwardedIp, HttpStatusCode expected)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Add("X-Forwarded-For", forwardedIp);
+            using var response = await client.SendAsync(request, cancellationToken);
+            Assert.AreEqual(expected, response.StatusCode, path);
+            if (expected == HttpStatusCode.TooManyRequests)
+                Assert.IsTrue(response.Headers.RetryAfter?.Delta > TimeSpan.Zero);
+        }
+
+        await AssertStatusAsync("/rate-limit-probe/first", "192.0.2.10", HttpStatusCode.OK);
+        await AssertStatusAsync("/rate-limit-probe/second", "192.0.2.10", HttpStatusCode.TooManyRequests);
+        await AssertStatusAsync("/rate-limit-probe/second", "192.0.2.11", HttpStatusCode.OK);
+        await AssertStatusAsync("/rate-limit-probe/explicit", "192.0.2.10", HttpStatusCode.OK);
+        await AssertStatusAsync("/rate-limit-probe/explicit", "192.0.2.10", HttpStatusCode.TooManyRequests);
+        await AssertStatusAsync("/rate-limit-probe/first?tenant=42", "192.0.2.10", HttpStatusCode.OK);
+        await AssertStatusAsync("/rate-limit-probe/second?tenant=42", "192.0.2.11", HttpStatusCode.TooManyRequests);
+        await AssertStatusAsync("/rate-limit-probe/second?tenant=43", "192.0.2.10", HttpStatusCode.OK);
+        await AssertStatusAsync("/rate-limit-probe/first?tenant=none", "192.0.2.10", HttpStatusCode.OK);
+        await AssertStatusAsync("/rate-limit-probe/second?tenant=none", "192.0.2.10", HttpStatusCode.TooManyRequests);
+        await AssertStatusAsync("/rate-limit-probe/first?direct", "192.0.2.10", HttpStatusCode.OK);
+        await AssertStatusAsync("/rate-limit-probe/second?direct", "192.0.2.12", HttpStatusCode.TooManyRequests);
+        await AssertStatusAsync("/health/live", "192.0.2.10", HttpStatusCode.OK);
+        await app.StopAsync(cancellationToken);
+    }
+
     private static IContainer CreateRedisContainer() => new ContainerBuilder("redis:8.2.11-alpine")
         .WithPortBinding(6379, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Ready to accept connections"))
@@ -205,4 +299,17 @@ public sealed class TokenBucketScriptTests(TestContext context)
             """;
         return (long)await database.ScriptEvaluateAsync(script, [key], [tokens, timeOffsetMs]);
     }
+}
+
+[ApiController]
+[Route("rate-limit-probe")]
+public sealed class RateLimitProbeController : ControllerBase
+{
+    [HttpGet("first")]
+    [HttpGet("second")]
+    public IActionResult DefaultPolicy() => Ok();
+
+    [HttpGet("explicit")]
+    [RateLimitPolicy(ApiRateLimitPolicies.AuthEntry)]
+    public IActionResult ExplicitPolicy() => Ok();
 }

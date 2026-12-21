@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Notification.Application.Notifications.Commands.ProcessResendWebhook;
+using ECommerce.API.RateLimiting;
 
 namespace ECommerce.API.Controllers.Notification;
 
@@ -19,6 +20,7 @@ public sealed class NotificationWebhooksController : ControllerBase
     }
 
     [HttpPost("resend")]
+    [RateLimitPolicy(ApiRateLimitPolicies.NotificationWebhook)]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> ReceiveResendWebhook(CancellationToken cancellationToken)
     {
