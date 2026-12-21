@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Payment.Application.Payments.Commands.ProcessPaymentWebhook;
 using Payment.Domain.Enums;
 using System.Text;
+using ECommerce.API.RateLimiting;
 
 namespace ECommerce.API.Controllers.Payment;
 
@@ -20,6 +21,7 @@ public sealed class PaymentWebhooksController : ControllerBase
     }
 
     [HttpPost("{provider}")]
+    [RateLimitPolicy(ApiRateLimitPolicies.PaymentWebhook)]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     public async Task<IActionResult> Receive(
         [FromRoute] string provider,

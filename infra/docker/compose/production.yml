@@ -52,6 +52,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
+      ReverseProxy__KnownProxies__0: "${API_TRUSTED_PROXY_IP:-}"
       Frontend__BaseUrl: ${FRONTEND_BASE_URL}
       DataProtection__ApplicationName: ECommerce.API
       DataProtection__KeysPath: ${DATA_PROTECTION_KEYS_PATH}

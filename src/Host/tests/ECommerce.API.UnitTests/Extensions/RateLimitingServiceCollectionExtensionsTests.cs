@@ -1,5 +1,6 @@
 using BuildingBlocks.Application.Abstractions.RateLimiting;
 using BuildingBlocks.Infrastructure.RateLimiting;
+using ECommerce.API.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -159,6 +160,32 @@ public sealed class RateLimitingServiceCollectionExtensionsTests
         Assert.AreSame(connection.Object, host.Services.GetRequiredService<IConnectionMultiplexer>());
         connection.VerifyNoOtherCalls();
         await host.StopAsync();
+    }
+
+    [TestMethod]
+    [DataRow("Ip", true)]
+    [DataRow("TenantUser", false)]
+    public async Task StartAsync_ValidatesApiPolicyScopesAgainstTheShippedConfiguration(
+        string publicScope, bool shouldStart)
+    {
+        var builder = new HostApplicationBuilder(
+            new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Configuration.AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"));
+        builder.Configuration["RateLimiting:Enabled"] = "true";
+        builder.Configuration[$"RateLimiting:Policies:{ApiRateLimitPolicies.PublicApi}:Scope"] = publicScope;
+        builder.Services.AddRateLimitingOptions(builder.Configuration);
+        builder.Services.AddApiRateLimitPolicyValidation();
+        using var host = builder.Build();
+
+        if (shouldStart)
+        {
+            await host.StartAsync();
+            await host.StopAsync();
+            return;
+        }
+
+        var error = await Assert.ThrowsExactlyAsync<OptionsValidationException>(() => host.StartAsync());
+        Assert.Contains($"RateLimiting:Policies:{ApiRateLimitPolicies.PublicApi}", error.Failures.Single());
     }
 
     private static IHost BuildHost(

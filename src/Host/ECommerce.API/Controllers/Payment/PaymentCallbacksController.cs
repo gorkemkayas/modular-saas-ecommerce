@@ -10,6 +10,7 @@ using Store.Application.DTOs;
 using Store.Application.Stores.Queries.GetStoreById;
 using Store.Application.Stores.Queries.GetStoreByTenantId;
 using System.Text.Encodings.Web;
+using ECommerce.API.RateLimiting;
 
 namespace ECommerce.API.Controllers.Payment;
 
@@ -29,6 +30,7 @@ public sealed class PaymentCallbacksController : ControllerBase
 
     [HttpPost("iyzico/checkout-form")]
     [HttpGet("iyzico/checkout-form")]
+    [RateLimitPolicy(ApiRateLimitPolicies.CheckoutCallback)]
     [ProducesResponseType(typeof(PaymentActionResultDto), StatusCodes.Status200OK)]
     [Consumes("application/x-www-form-urlencoded", "multipart/form-data")]
     public async Task<IActionResult> CompleteIyzicoCheckoutForm(CancellationToken cancellationToken)

@@ -16,6 +16,7 @@ using Store.Application.Stores.Queries.SuggestAvailableSlug;
 using Subscription.Application.Commands.ProvisionTenantSubscription;
 using Subscription.Application.Queries.GetPublicPlans;
 using Subscription.Contracts;
+using ECommerce.API.RateLimiting;
 
 namespace ECommerce.API.Controllers.Store.Admin;
 
@@ -96,6 +97,7 @@ public sealed class AdminStoresController : ControllerBase
     }
 
     [HttpPost("{tenantId:int}/provision")]
+    [RateLimitPolicy(ApiRateLimitPolicies.InternalIntegration)]
     [ProducesResponseType(typeof(ProvisionStoreForTenantResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]

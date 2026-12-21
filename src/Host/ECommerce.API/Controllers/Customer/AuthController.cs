@@ -12,6 +12,7 @@ using Store.Application.Stores.Queries.GetStoreBySlug;
 using Store.Application.Stores.Queries.GetStoreByTenantId;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using ECommerce.API.RateLimiting;
 
 namespace ECommerce.API.Controllers.Customer;
 
@@ -34,6 +35,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [RateLimitPolicy(ApiRateLimitPolicies.AuthEntry)]
     [AllowAnonymous]
     [ProducesResponseType(typeof(RegisterCustomerResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
@@ -142,6 +144,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [RateLimitPolicy(ApiRateLimitPolicies.AuthEntry)]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
@@ -296,6 +299,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("logout")]
+    [RateLimitPolicy(ApiRateLimitPolicies.AuthSession)]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public IActionResult Logout()
@@ -305,6 +309,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("refresh")]
+    [RateLimitPolicy(ApiRateLimitPolicies.AuthSession)]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -349,6 +354,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpGet("session")]
+    [RateLimitPolicy(ApiRateLimitPolicies.AuthSession)]
     [AllowAnonymous]
     [ProducesResponseType(typeof(GetAuthSessionResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSession(CancellationToken cancellationToken)

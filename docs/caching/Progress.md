@@ -858,9 +858,34 @@ A repeatable HTTP integration test uses the production rate limiting registratio
 
 **Verification.** The API build had zero warnings and errors. All 17 focused unit cases and all 3 rate limiting integration tests passed. The final two-API Cluster run again verified shared capacity, tenant and user isolation, outage and recovery behavior, and HTTP 200 and 503 for the respective failure policies on `CLUSTERDOWN`. The test observed promotion and application recovery in 9.0 seconds for the replicated bucket. The full API unit suite reported 266 passed, 21 skipped, and the same 14 documented Storefront failures. Temporary containers and volumes were removed. The default pilot remains disabled.
 
+### Session 066 — API-wide rate limiting policies
+
+Extended the merged #40 pilot to API controllers. Tenant users share a default
+bucket per tenant and user. Anonymous traffic and authenticated callers
+without a tenant-user pair use separate IP policies. Inventory search retains
+its own limit. Login and registration, session operations, webhooks, checkout
+callbacks, and internal integrations have explicit policies. Health checks
+and documentation remain outside the controller defaults. The API validates
+required policy scopes at startup and accepts one forwarded IP hop from
+explicitly configured proxy addresses. The Redis-enabled development workspace
+enables the rollout. The base configuration retains an opt-in feature flag.
+See the [policy values and rollout settings](Architecture.md#204-rate-limit-scope).
+
+**Verification.** The API build passed with zero warnings and errors. All 19
+focused unit cases and all 4 Redis integration tests passed. The HTTP integration
+test exercised real MVC endpoints, default policy sharing, explicit policy
+isolation, trusted forwarded addresses, rejection of forwarded addresses from
+an untrusted peer, tenant isolation, and health check bypass. The full API unit
+suite reported 268 passed, 21 skipped, and the same 14 Storefront failures.
+Workspace and production Compose configurations parsed successfully. No shared
+environment was activated, and the rollout thresholds have not been calibrated
+against shared-environment traffic.
+
 ## 9. Next Action
 
-For #40, review the verified implementation and pilot configuration before enabling it in a shared environment.
+Before activating the API-wide rate limiting rollout in a shared environment,
+configure Redis and the actual proxy addresses, then validate the policy
+thresholds against representative client and provider traffic.
 
 Review #39 and the rollout sequence before activation. Monitor pending and failed messages. The stale factory mitigation and receiver-side tag support remain deferred under #35. No GitHub workflow changes were made.
 

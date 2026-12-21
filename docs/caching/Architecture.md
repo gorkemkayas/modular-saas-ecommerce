@@ -1154,7 +1154,47 @@ Identity resolution must follow existing authentication and tenancy rules.
 
 Forwarded IP information must only be trusted through properly configured trusted proxies.
 
-The exact endpoint policies and limits must be defined during implementation.
+The API uses endpoint metadata to select an explicit policy. For controller
+actions without a policy attribute, authenticated requests with a tenant and
+user use `TenantApi`. Other authenticated requests use `TenantlessApi` by IP,
+and anonymous requests use `PublicApi` by IP. Health checks, development API
+documentation, and unmatched routes are outside the controller defaults.
+Authorization runs before the limiter. Rejected authorization requests keep
+their existing responses and do not consume a token.
+
+| Policy | Target | Capacity | Tokens per second | Redis failure |
+| --- | --- | ---: | ---: | --- |
+| `TenantApi` | Default per tenant user | 120 | 10 | Fail open |
+| `TenantlessApi` | Default per IP for authenticated requests without a tenant and user pair | 120 | 10 | Fail open |
+| `PublicApi` | Default per IP for anonymous requests | 120 | 10 | Fail open |
+| `InventoryRead` | Inventory search per tenant user | 20 | 2 | Fail open |
+| `AuthEntry` | Login and registration per IP | 10 | 0.2 | Fail closed |
+| `AuthSession` | Session, refresh, and logout per IP | 60 | 5 | Fail open |
+| `PaymentWebhook` | Payment webhooks per IP | 300 | 30 | Fail open |
+| `NotificationWebhook` | Notification webhooks per IP | 300 | 30 | Fail open |
+| `CheckoutCallback` | Payment and subscription callbacks per IP | 120 | 10 | Fail open |
+| `InternalIntegration` | Customer sync and store provisioning per IP | 300 | 30 | Fail open |
+
+These are configurable starting values. Endpoints sharing a policy also share
+its bucket for the same tenant user or IP. An explicit policy replaces the
+default for the action. Startup validation requires each API policy to declare
+its expected scope when rate limiting is enabled.
+
+The API accepts one forwarded IP hop from exact addresses configured in
+`ReverseProxy:KnownProxies`. The production compose file exposes the directly
+connected proxy through `API_TRUSTED_PROXY_IP`. Set it to the proxy's
+address as seen by the API. A multi-hop topology needs its own trust
+configuration. With direct access the connection's remote address is used.
+Clients sharing a NAT or an intermediary that does not forward its client
+address share an IP bucket. Provider webhook limits should account for traffic
+aggregated behind provider addresses.
+
+The Redis-backed development workspace enables rate limiting by default.
+`DEV_RATE_LIMITING_ENABLED=false` disables it there. Base configuration keeps
+the feature off. To activate it in a shared environment, configure Redis
+through `Caching:Redis`, configure trusted proxies for proxied traffic, and set
+`RateLimiting:Enabled=true`. Disabling that setting and restarting the API
+removes rate limiting from its request pipeline.
 
 ### 20.5. Failure Policy
 

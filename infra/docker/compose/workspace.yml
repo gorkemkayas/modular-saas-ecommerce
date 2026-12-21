@@ -113,6 +113,7 @@ services:
       Modules__Notification__Email__Provider: Mock
       Modules__Notification__DispatchProcessor__Enabled: "false"
       Caching__Redis__Enabled: "true"
+      RateLimiting__Enabled: "${DEV_RATE_LIMITING_ENABLED:-true}"
       Caching__Redis__Endpoints__0: redis-7000:7000
       Caching__Redis__Endpoints__1: redis-7001:7001
       Caching__Redis__Password: ${REDIS_PASSWORD:-ecommerce-dev-only}

@@ -94,6 +94,7 @@ try
     builder.Services.AddCachingInfrastructure(builder.Configuration,builder.Environment.EnvironmentName);
     builder.Services.AddDistributedLockingOptions(builder.Configuration);
     builder.Services.AddRateLimitingInfrastructure(builder.Configuration);
+    builder.Services.AddApiRateLimitPolicyValidation();
     builder.Services.AddSingleton(new CacheKey(builder.Environment.EnvironmentName));
     builder.Services.AddAuthServiceIntegration(builder.Configuration);
     builder.Services.AddMediaStorage(builder.Configuration);
@@ -177,6 +178,8 @@ try
 
     await app.Services.SeedNotificationDefaultsAsync();
     await app.Services.SeedSubscriptionDefaultsAsync();
+
+    app.UseTrustedProxyForwarding();
 
     // Serilog HTTP Request Logging
     app.UseEnrichedSerilogRequestLogging();

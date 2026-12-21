@@ -8,6 +8,7 @@ using Store.Application.Stores.Commands.PublishStore;
 using Microsoft.Extensions.Configuration;
 using Store.Application.Stores.Commands.DeletePendingStore;
 using Subscription.Contracts;
+using ECommerce.API.RateLimiting;
 
 namespace ECommerce.API.Controllers.Subscription;
 
@@ -80,6 +81,7 @@ public sealed class SubscriptionCheckoutController : ControllerBase
     }
 
     [HttpPost("complete")]
+    [RateLimitPolicy(ApiRateLimitPolicies.CheckoutCallback)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CompletePayment(
